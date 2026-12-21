@@ -5,7 +5,7 @@
 // el registro (antes del "¡Listo!"). Decide la fila de la base (Plan.estado), nunca la vuelta de Mercado Pago.
 //  · Plan activo, en prueba o con días que le quedan ... sigue.
 //  · Sin plan ........................................ paywall.
-//  · Ya no paga (pausado o vencido) .................. entra en solo lectura: ve y exporta, no anota nada nuevo.
+//  · Ya no paga (impago, pausado o vencido) .......... entra en solo lectura: ve y exporta, no anota nada nuevo.
 //  · App ya armada en el celular y nunca tuvo plan ..... también solo lectura (por ejemplo, un perfil de antes de
 //    cobrar): sus datos no quedan detrás del paywall. Alguien nuevo no llega acá sin pasar por el paywall.
 //    (Si todavía no terminó de armar la app no hay nada que ver: paywall.)
@@ -47,10 +47,21 @@ async function puertaPlan(luego,o){
   if((e.nivel==='completo'&&(activo||!o.directo))||(o.desde==='app'&&!o.directo&&P&&P.onboarded)){
     PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
     if(e.nivel==='completo')Plan.olvidarPago();
-    pwCerrar();luego();planAviso();return;
+    pwCerrar();luego();planAviso();
+    if(Plan.atrasado(e.fila))planRevisar();
+    return;
   }
   o.fila=e.fila;
   pwAbrir(o.directo?(!Plan.primerCobro(e.fila)&&Plan.conPrueba(e.fila,Plan.precios())?'tiempo':'planes'):'plan',luego,o);
+}
+// Se perdió un aviso de Mercado Pago: se consulta sin frenar a la persona y se corrige lo que se ve.
+async function planRevisar(){if((await Plan.revisar()).ok)await planReleer();}
+// Vuelve a leer el plan y actualiza el aviso de arriba, sin mover a la persona de donde está.
+async function planReleer(){
+  const e=await Plan.estado();
+  if(!e.nivel||PW)return e;
+  PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});planAviso();
+  return e;
 }
 // Entrar a la app desde el inicio o después de entrar a la cuenta.
 function entrarConPlan(){
@@ -68,8 +79,8 @@ async function pwSinSesion(){
 function pwAbrir(p,luego,o){
   CU=null;
   const ant=PW;
-  const fila=o&&o.fila||null,sigue=Plan.primerCobro(fila)&&fila.plan;  // reactiva: arranca en el plan que tenía
-  PW={p,luego,o:o||{},fila,plan:ant&&ant.plan||sigue||'anual',desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
+  const fila=o&&o.fila||null,sigue=fila&&fila.prueba_usada&&fila.plan;  // ya tuvo plan: arranca en ese, no en uno más caro
+  PW={p,luego,o:o||{},fila,plan:ant&&ant.plan||sigue||'anual',desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,pideEmail:!!(ant&&ant.pideEmail),enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
   if(typeof tourCerrar==='function')tourCerrar();
@@ -168,7 +179,7 @@ function pwPantalla(){
       </ul>
       <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta.</p>
       ${Cuenta.modo()==='prueba'?'<p class="ob-note cu-prueba">Modo prueba: no se abre Mercado Pago ni se cobra nada. El plan se simula en este celular.</p>':''}
-      ${PW.emailPago===undefined?'':`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
+      ${PW.emailPago===undefined?(Cuenta.modo()==='real'?'<button type="button" class="cu-link pw-otro" onclick="pwOtroEmail()">¿Usás otro email en Mercado Pago?</button>':''):`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
       <input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}">`}
       <div class="ob-err" id="pw-err" role="alert">${esc(PW.err)}</div>`;
   }
@@ -197,10 +208,11 @@ function pwCta(){
       :'Se cobra hoy '+monto+' y se renueva '+(PW.plan==='anual'?'cada año':'cada mes')+'.';
   }else if(p==='confirmando'){
     cta.textContent=PW.tarde?'Revisar de nuevo':'Confirmando…';cta.disabled=!PW.tarde;
-    cta.onclick=()=>{PW.tarde=false;pwRender();};
+    cta.onclick=()=>{PW.tarde=false;PW.otra=true;pwRender();};
     // En el registro vuelve a los planes; desde la app, a donde estaba (por ejemplo, solo lectura).
     alt.hidden=false;alt.textContent='No terminé el pago';
-    alt.onclick=()=>{Plan.olvidarPago();PW.tarde=false;if(PW.o.desde==='registro')pwIr('planes');else puertaPlan(PW.luego,PW.o);};
+    // Mercado Pago rechaza el pago si el email no es el de la cuenta con la que se paga: se le muestra cuál va, por si es otro.
+    alt.onclick=()=>{Plan.olvidarPago();PW.tarde=false;if(PW.emailPago===undefined&&Cuenta.modo()==='real')PW.emailPago=Cuenta.sesion().user.email;if(PW.o.desde==='registro')pwIr('planes');else puertaPlan(PW.luego,PW.o);};
   }else if(p==='sinred'){
     cta.textContent='Probar de nuevo';cta.onclick=()=>puertaPlan(PW.luego,PW.o);
   }
@@ -211,12 +223,19 @@ function pwElegir(plan){
   document.querySelectorAll('.pw-op').forEach(b=>{const on=b.dataset.plan===plan;b.classList.toggle('on',on);b.setAttribute('aria-checked',on);});
   pwCta();
 }
+// Paga con una cuenta de Mercado Pago que tiene otro email.
+function pwOtroEmail(){
+  if(!PW||PW.enviando)return;
+  PW.emailPago='';PW.err='';pwRender();
+  const i=document.getElementById('pw-email');i.scrollIntoView({block:'center'});i.focus({preventScroll:true});
+}
 function pwErr(m){PW.err=m||'';const e=document.getElementById('pw-err');if(e)e.textContent=PW.err;}
 
 // Empezar el plan. Con proyecto: el servidor arma la suscripción y se va a pagar a Mercado Pago.
 async function pwEmpezar(){
   if(!PW||PW.enviando)return;
   const pr=Plan.precios(),con=pwConPrueba(),mostrado={monto:pr[PW.plan],dias:con?pr.diasPrueba:0,desde:pwDesde()};
+  if(PW.emailPago===''&&!PW.pideEmail)PW.emailPago=undefined;  // abrió el campo y no lo usó: va el de su cuenta
   if(PW.emailPago!==undefined&&!emailOk(PW.emailPago)){pwErr(PW.emailPago?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí el email de tu Mercado Pago.');document.getElementById('pw-email').focus();return;}
   PW.enviando=true;pwErr('');pwCta();
   const r=await Plan.empezar(PW.plan,mostrado,PW.emailPago);
@@ -227,7 +246,7 @@ async function pwEmpezar(){
   if(r.sesion){pwSinSesion();return;}
   if(r.motivo){
     // Se abre el campo para el email de su Mercado Pago, con el motivo debajo.
-    PW.err=r.msg;
+    PW.err=r.msg;PW.pideEmail=true;
     if(PW.emailPago===undefined){PW.emailPago='';PW.dir=1;pwRender();}
     pwCta();pwErr(r.msg);
     const i=document.getElementById('pw-email');i.scrollIntoView({block:'center'});i.focus({preventScroll:true});return;
@@ -251,6 +270,7 @@ async function pwEsperarPago(){
   for(let n=0;n<PW_INTENTOS;n++){
     await new Promise(r=>setTimeout(r,PW_CADA));
     if(PW!==yo||PW.p!=='confirmando'||PW.tarde)return;
+    if(n===(yo.otra?0:2)||n===8)await Plan.revisar();  // el aviso no llegó: se le pregunta a Mercado Pago
     const e=await Plan.estado();
     if(PW!==yo||PW.p!=='confirmando')return;
     if(e.sesion){pwSinSesion();return;}
@@ -280,7 +300,7 @@ function planSoloLectura(){return !!(PLAN_EST&&PLAN_EST.lectura)}
 // Qué le pasó al plan, en las palabras del aviso y del diálogo.
 function planMotivo(){
   const f=PLAN_EST&&PLAN_EST.fila;
-  return !f||f.estado==='pending'?'Activá tu plan para seguir anotando.':f.estado==='paused'?'No pudimos cobrar tu plan.':'Tu plan terminó.';
+  return !f||f.estado==='pending'?'Activá tu plan para seguir anotando.':f.estado==='paused'||f.estado==='authorized'?'No pudimos cobrar tu plan.':'Tu plan terminó.';
 }
 function planActivar(){puertaPlan(()=>{document.getElementById('ob').hidden=true;entrarApp();},{desde:'app',directo:true});}
 function planAviso(){
@@ -292,7 +312,7 @@ function planAviso(){
     const tb=document.querySelector('#app .top-bar');if(tb)tb.after(a);
   }
   a.innerHTML=hasta
-    ?`<span class="pa-t"><b>Cancelaste tu plan.</b> Tenés todo hasta el ${esc(pwFecha(hasta))}.</span><button type="button" class="pa-btn" onclick="planActivar()">Reactivar</button>`
+    ?`<span class="pa-t"><b>${PLAN_EST.fila.estado==='paused'?'Tu plan está en pausa.':'Cancelaste tu plan.'}</b> Tenés todo hasta el ${esc(pwFecha(hasta))}.</span><button type="button" class="pa-btn" onclick="planActivar()">Reactivar</button>`
     :`<span class="pa-t"><b>${esc(planMotivo())}</b> Tus datos siguen acá.</span><button type="button" class="pa-btn" onclick="planActivar()">Activar</button>`;
 }
 function planAvisoLectura(){
@@ -319,11 +339,11 @@ function planAjustesHTML(){
     s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'. Te avisamos 2 días antes.':'';
     b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${planHasta(f)?'Seguís con todo hasta el '+esc(planHasta(f))+'.':'No se te cobra más.'}</span></button>`;
   }else if(e.nivel==='completo'&&f){
-    t='Cancelaste tu plan'+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
+    t=(f.estado==='paused'?'Tu plan está en pausa':'Cancelaste tu plan')+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
     const desde=Plan.primerCobro(f);
     b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Reactivar plan</span><span class="cl-s">${desde?'Hoy no pagás nada: el primer cobro es el '+esc(pwFecha(desde))+'.':'Desde '+esc(pwPlata(Plan.precios().mensual))+' por mes.'}</span></button>`;
   }else{
-    t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
+    t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'||f.estado==='authorized'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
     b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`;
   }
   return `<div class="conf-block"><div class="conf-lbl">Tu plan</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
@@ -332,6 +352,7 @@ function planCancelar(){
   const f=PLAN_EST&&PLAN_EST.fila,hasta=planHasta(f);
   confirmar('¿Cancelar tu plan?',(hasta?'Seguís con todo hasta el '+hasta+' y no se te cobra más. ':'No se te cobra más. ')+'Después ves y exportás tus datos, pero no anotás nada nuevo.','Cancelar plan',async()=>{
     const r=await Plan.cancelar();
+    if(r.sesion){pwSinSesion();return;}
     if(!r.ok){toast(r.msg);return;}
     const e=await Plan.estado();if(e.nivel)PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
     toast('Listo: cancelaste tu plan');planAviso();renderTabMas();

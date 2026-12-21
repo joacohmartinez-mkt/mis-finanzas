@@ -34,13 +34,13 @@ const DB=(function(){
   const mesDe=fecha=>{const x=/^(\d{4})-(\d{1,2})/.exec(String(fecha||''));return x?mk(+x[2],+x[1]):null};
 
   // ── Cómo es cada fila en la base ──
-  const filaMov=m=>({id:sid(m.id),fecha:String(m.fecha||''),tipo:m.tipo||'EGRESO',categoria:m.categoria||'',motivo:m.motivo||'',
-    monto:parseFloat(m.monto)||0,moneda:m.moneda||'UYU',metodo:m.metodo||'',nota:m.nota||'',cuotas:m.cuotas||null});
-  const movDe=f=>{const m={id:f.id,fecha:f.fecha,tipo:f.tipo,categoria:f.categoria,motivo:f.motivo,monto:Number(f.monto)||0,moneda:f.moneda,metodo:f.metodo,nota:f.nota};if(f.cuotas)m.cuotas=f.cuotas;return m};
+  const filaMov=m=>({id:sid(m.id),fecha:String(m.fecha||''),tipo:m.tipo||'EGRESO',categoria:m.categoria||'',motivo:String(m.motivo||'').slice(0,2000),
+    monto:parseFloat(m.monto)||0,moneda:m.moneda||'UYU',metodo:m.metodo||'',nota:String(m.nota||'').slice(0,5000),cuotas:m.cuotas||null});
+  const movDe=f=>{const m={id:f.id,fecha:String(f.fecha||'').slice(0,10),tipo:f.tipo,categoria:f.categoria,motivo:f.motivo,monto:Number(f.monto)||0,moneda:f.moneda,metodo:f.metodo,nota:f.nota};if(f.cuotas)m.cuotas=f.cuotas;return m};
   const idPres=b=>b.categoria+'|'+b.desde;
   const filaPres=b=>({id:idPres(b),categoria:b.categoria,desde:b.desde,monto:parseFloat(b.monto)||0,fijo:!!b.fijo});
   const presDe=f=>({categoria:f.categoria,monto:Number(f.monto)||0,desde:f.desde,fijo:!!f.fijo});
-  const filaFijo=f=>({id:sid(f.id),nombre:f.nombre||'',categoria:f.categoria||'',monto:parseFloat(f.monto)||0,dia:parseInt(f.dia,10)||null,clave:f.clave||'',metodo:f.metodo||''});
+  const filaFijo=f=>({id:sid(f.id),nombre:String(f.nombre||'').slice(0,200),categoria:f.categoria||'',monto:parseFloat(f.monto)||0,dia:parseInt(f.dia,10)||null,clave:f.clave||'',metodo:f.metodo||''});
   const fijoDe=f=>({id:f.id,nombre:f.nombre,categoria:f.categoria,monto:Number(f.monto)||0,dia:f.dia==null?null:+f.dia,clave:f.clave,metodo:f.metodo});
   const filaInv=iv=>({id:sid(iv.id),datos:iv});
   const invDe=f=>Object.assign({},f.datos,{id:f.datos&&f.datos.id!=null?f.datos.id:f.id});
@@ -98,6 +98,8 @@ const DB=(function(){
       const prev=b.filter(x=>x.categoria===p.categoria&&x.desde<=p.desde).sort((a,c)=>a.desde<c.desde?1:-1)[0];
       const fijo=i>=0?!!b[i].fijo:(p.fijo!==undefined?!!p.fijo:!!(prev&&prev.fijo));
       if(monto>0){const row={categoria:p.categoria,monto,desde:p.desde,fijo};if(i>=0)b[i]=row;else b.push(row);encolar('presupuestos',filaPres(row))}
+      // Quitar un tope que viene de un mes anterior: queda anotado en 0 desde este mes, y los meses de antes no cambian.
+      else if(b.some(x=>x.categoria===p.categoria&&x.desde<p.desde&&x.monto>0)){const row={categoria:p.categoria,monto:0,desde:p.desde,fijo};if(i>=0)b[i]=row;else b.push(row);encolar('presupuestos',filaPres(row))}
       else if(i>=0){encolar('presupuestos',filaPres(b[i]),true);b.splice(i,1)}
       set('budgets',b);return ok();
     },
@@ -264,14 +266,18 @@ const DB=(function(){
     }
     return{ok:true,cambios:cb};
   }
+  // Entró otra cuenta en este celular: ni se le suben ni ve los datos de la anterior.
+  function deCuenta(uid){
+    const meta=get('sync',null);if(!meta||meta.uid===uid)return;
+    const ks=[];for(let i=0;i<store.length;i++){const k=store.key(i);if(k&&k.indexOf(PRE)===0)ks.push(k)}
+    ks.forEach(k=>store.removeItem(k));
+    set('sync',{uid,cur:{},subido:true});
+  }
   async function vuelta(){
     const s=await C().sesionValida();
     if(!s||s.modo!=='real')return{ok:false,motivo:'sesion'};
-    let meta=get('sync',null);
-    if(!meta)meta={uid:s.user.id,cur:{},subido:false};
-    else if(meta.uid!==s.user.id){  // otra cuenta en este celular: no se le suben datos ajenos
-      meta={uid:s.user.id,cur:{},subido:true};set('cola',{});set('cola_mala',{});
-    }
+    deCuenta(s.user.id);
+    const meta=get('sync',null)||{uid:s.user.id,cur:{},subido:false};
     if(!meta.subido){encolarTodo();meta.subido=true}
     set('sync',meta);
     devolverApartadas();
@@ -320,7 +326,7 @@ const DB=(function(){
     // ¿Hay de dónde leer? Siempre: los datos están en este celular (y se sincronizan si hay cuenta).
     on:()=>true,
     get modo(){return sincroniza()?'supabase':'local'},
-    sincronizar,borrarCuenta,estado,
+    sincronizar,borrarCuenta,estado,deCuenta,
     alCambiar:fn=>{oyentes.push(fn)},
     _useStore:s=>{store=s},  // para los tests
     _deps:d=>{if(d.store)store=d.store;if(d.cuenta!==undefined)cuenta=d.cuenta;if(d.reloj)reloj=d.reloj;if(d.espera!==undefined)espera=d.espera;oyentes.length=0;malaRevisada=false;},

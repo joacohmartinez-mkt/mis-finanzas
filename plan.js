@@ -9,6 +9,7 @@ const Plan=(function(){
   const CACHE='fin_plan_cache';    // última fila que se vio, por si se abre sin conexión
   const SIMULADO='fin_plan_prueba';  // pagos simulados del modo prueba (por cuenta)
   const DIA=864e5;
+  const PAGO_MS=20000;  // el servidor habla con Mercado Pago: puede tardar más que lo común
   let store=typeof localStorage!=='undefined'?localStorage:null;
   let reloj=()=>Date.now();
   let precios={mensual:199,anual:1390,diasPrueba:7};
@@ -20,8 +21,8 @@ const Plan=(function(){
   // Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → nivelDeAcceso).
   function nivelDe(fila,ahora){
     if(!fila)return'sin_suscripcion';
-    if(fila.estado==='authorized')return'completo';
-    if(fila.estado==='paused')return'solo_lectura';
+    // Activa: si un cobro no pasó, Mercado Pago lo reintenta y sigue "activa" sin fecha límite. Tiene 10 días.
+    if(fila.estado==='authorized')return!fila.acceso_hasta||ahora-new Date(fila.acceso_hasta)<10*DIA?'completo':'solo_lectura';
     if(fila.acceso_hasta&&new Date(fila.acceso_hasta)>ahora)return'completo';
     if(fila.estado==='pending'&&!fila.acceso_hasta)return'sin_suscripcion';
     return'solo_lectura';
@@ -37,13 +38,13 @@ const Plan=(function(){
   // Días enteros desde ahora, para arriba: así los cuenta Mercado Pago, y nunca cobra antes de que terminen.
   // Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → primerCobro).
   function primerCobro(fila,ahora){
-    if(!fila||!fila.acceso_hasta||(fila.estado!=='cancelled'&&fila.estado!=='pending'))return null;
+    if(!fila||!fila.acceso_hasta||fila.estado==='authorized')return null;
     const hoy=Number(ahora===undefined?reloj():ahora),falta=new Date(fila.acceso_hasta).getTime()-hoy;
     return falta>36e5?new Date(hoy+Math.ceil(falta/DIA)*DIA).toISOString():null;
   }
   // Canceló y le queda una semana o menos: hasta cuándo tiene todo, para avisarle arriba. null = no se avisa.
   function terminaPronto(fila,ahora){
-    if(!fila||!fila.acceso_hasta||(fila.estado!=='cancelled'&&fila.estado!=='pending'))return null;
+    if(!fila||!fila.acceso_hasta||fila.estado==='authorized')return null;
     const falta=new Date(fila.acceso_hasta).getTime()-(ahora===undefined?reloj():ahora);
     return falta>0&&falta<=7*DIA?fila.acceso_hasta:null;
   }
@@ -97,7 +98,7 @@ const Plan=(function(){
       guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:desde?ant.acceso_hasta:hasta,prueba_usada:true});
       return{ok:true,simulado:true};
     }
-    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:emailPago?{plan,email_pago:emailPago}:{plan}});
+    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:emailPago?{plan,email_pago:emailPago}:{plan},espera:PAGO_MS});
     if(!r.ok){
       if(r.status===409)return{ok:false,yaActivo:true};
       if(r.status===401)return{ok:false,sesion:true};
@@ -105,7 +106,7 @@ const Plan=(function(){
       const motivo=r.status===422&&r.data&&r.data.motivo;
       if(motivo)return{ok:false,motivo,msg:motivo==='otro_pais'?'Mercado Pago tiene ese email en otro país. Poné el de tu Mercado Pago de Uruguay.'
         :'Estamos en etapa de prueba: solo puede pagar la cuenta compradora de prueba. Poné su email.'};
-      return{ok:false,red:r.status===0,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos abrir el pago. Probá de nuevo en un rato.'};
+      return{ok:false,red:r.status===0,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':r.status===429?'Esperá unos segundos y probá de nuevo.':'No pudimos abrir el pago. Probá de nuevo en un rato.'};
     }
     const d=r.data||{};
     if(!d.init_point)return{ok:false,msg:'No pudimos abrir el pago. Probá de nuevo en un rato.'};
@@ -116,17 +117,28 @@ const Plan=(function(){
     }
     return{ok:true,url:d.init_point};
   }
+  // El servidor le pregunta a Mercado Pago cómo está el plan y corrige la fila, por si se perdió un aviso.
+  async function revisar(){
+    if(Cuenta.modo()==='prueba')return{ok:true};
+    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:{revisar:true},espera:PAGO_MS});
+    return{ok:r.ok};
+  }
+  // Figura activo pero la fecha de cobro (o lo que tenía pago) pasó hace más de un día y no llegó ningún aviso: hay que revisar.
+  function atrasado(fila,ahora){
+    const hoy=ahora===undefined?reloj():ahora;
+    return !!fila&&fila.estado==='authorized'&&[fila.proximo_cobro,fila.acceso_hasta].some(t=>t&&hoy-new Date(t).getTime()>DIA);
+  }
   async function cancelar(){
     if(Cuenta.modo()==='prueba'){
       const f=filaSimulada();if(!f)return{ok:true};
       f.estado='cancelled';guardarSimulada(f);return{ok:true,acceso_hasta:f.acceso_hasta};
     }
-    const r=await Cuenta.api('/functions/v1/mp-cancelar-suscripcion',{cuerpo:{}});
-    if(!r.ok)return{ok:false,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos cancelar ahora. Probá de nuevo en un rato.'};
+    const r=await Cuenta.api('/functions/v1/mp-cancelar-suscripcion',{cuerpo:{},espera:PAGO_MS});
+    if(!r.ok)return{ok:false,sesion:r.status===401,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos cancelar ahora. Probá de nuevo en un rato.'};
     return{ok:true,acceso_hasta:r.data&&r.data.acceso_hasta||null};
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,revisar,atrasado,
     marcarPago,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();

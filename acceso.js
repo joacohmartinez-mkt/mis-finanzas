@@ -129,6 +129,7 @@ function cuPantalla(){
         ${crear?`<button type="button" class="cu-link" onclick="cuModo('entrar')">Ya tengo cuenta</button>`
           :`<button type="button" class="cu-link" onclick="cuIr('olvido')">Me olvidé la contraseña</button>
             ${perfilSinCuenta()?`<button type="button" class="cu-link" onclick="cuModo('crear')">Todavía no tengo cuenta</button>`
+              :P&&P.onboarded&&cuentaDelCelular()?`<button type="button" class="cu-link" onclick="cuOtraCuenta()">Usar otra cuenta en este celular</button>`
               :!(P&&P.onboarded)?`<button type="button" class="cu-link" onclick="cuCrearCon()">Crear una cuenta</button>`:''}`}
       </div>
       ${prueba?NOTA_PRUEBA:''}
@@ -142,9 +143,11 @@ function cuPantalla(){
       ${prueba?NOTA_PRUEBA:''}
     </div>`;
   // Volvió del link del email.
-  case 'nueva':return cuGuia('','Elegí tu contraseña nueva','Es la que vas a usar para entrar desde cualquier celular.')+`<div class="ob-campos">
+  case 'nueva':return cuGuia('','Elegí tu contraseña nueva','Es la de '+Cuenta.emailNorm(CU.email)+'. Con ella entrás desde cualquier celular.')+`<div class="ob-campos">
       ${claveCampoHTML('cu-clave',CU.clave,CU.verClave,'new-password','cuClave(this.value)','','cuGuardarNueva()')}
     </div>`;
+  // Entró, pero no se pudieron bajar sus datos: no se le ofrece armar la app de nuevo, porque pisaría la que tiene.
+  case 'sindatos':return cuGuia('','No pudimos traer tus datos','Están guardados en tu cuenta. Revisá tu conexión y probá de nuevo.');
   case 'nuevo':return `<div class="ob-fin">
       <div class="ob-listo-chanchi">${CHANCHI}</div>
       <h2 class="ob-h1">¡Entraste!</h2>
@@ -174,6 +177,10 @@ function cuCta(){
   }else if(p==='nueva'){
     cta.textContent=CU.enviando?'Guardando…':'Guardar y entrar';cta.onclick=cuGuardarNueva;
     if(CU.enviando)cta.disabled=true;else apagado(!Cuenta.claveOk(CU.clave));
+  }else if(p==='sindatos'){
+    cta.textContent=CU.enviando?'Buscando tus datos…':'Probar de nuevo';cta.disabled=!!CU.enviando;
+    cta.onclick=async()=>{const s=await Cuenta.sesionValida();if(s)cuDespuesDeEntrar(s);else cuAbrir('email',{email:CU&&CU.email||'',modo:'entrar',volver:false});};
+    alt.hidden=false;alt.textContent='Salir de esta cuenta';alt.onclick=async()=>{await Cuenta.salir();cuAbrir('bienvenida');};
   }else if(p==='nuevo'){
     cta.textContent='Armar mi app';cta.onclick=()=>{if(cuListo()){cuCerrar();abrirOnboarding({conCuenta:true});}};
     alt.hidden=false;alt.textContent='Salir de esta cuenta';alt.onclick=async()=>{await Cuenta.salir();cuAbrir('bienvenida');};
@@ -268,6 +275,7 @@ async function cuDespuesDeEntrar(s){
   const deLaNube=await cuBajarDeLaNube(s);
   if(CU){CU.enviando=false;if(!deLaNube)cuCta();}
   if(deLaNube)return;
+  if(deLaNube===null){cuAbrir('sindatos',{email:s.user.email});return;}
   // Tenía el registro a medio terminar con este email (por ejemplo, se le venció la sesión en el paywall): sigue ahí.
   const b=obBorradorLeer();
   if(b&&Cuenta.emailNorm(b.email)===s.user.email){abrirOnboarding({borrador:b});return;}
@@ -319,15 +327,16 @@ async function accesoInicio(){
   }
   const b=obBorradorLeer();
   if(b){abrirOnboarding({borrador:b});return;}
-  if(ses){if(await cuBajarDeLaNube(ses))return;cuAbrir('nuevo');return;}
+  if(ses){const n=await cuBajarDeLaNube(ses);if(!n)cuAbrir(n===null?'sindatos':'nuevo',{email:ses.user.email});return;}
   if(Instalar.instalada()){cuAbrir('email',{modo:'entrar',desdeIcono:true});return;}
   cuAbrir('bienvenida');
 }
 // Entró en un celular sin la app armada: si la cuenta ya la tiene guardada (de otro celular), la baja.
+// true: la trajo. false: la cuenta no tiene app. null: no se pudo leer (no hay que ofrecerle armarla de cero).
 async function cuBajarDeLaNube(s){
   if(Cuenta.modo()!=='real')return false;
   const r=await DB.sincronizar();
-  if(!r.ok&&r.motivo!=='sin_plan')return false;
+  if(!r.ok&&r.motivo!=='sin_plan')return null;
   const q=await af({action:'perfil'}),p=q&&q.perfil;
   if(!p||!p.onboarded)return false;
   P=p;if(!P.cuentaId)P.cuentaId=s.user.id;
@@ -337,9 +346,20 @@ async function cuBajarDeLaNube(s){
   instPedirDespues();  // navegador nuevo (otro celular, o salió de Instagram): se le ofrece el ícono al entrar
   entrarConPlan();return true;
 }
+// Este celular tiene la app de otra cuenta (la prestó, o no se acuerda la contraseña): se saca de acá para entrar con otra.
+function cuOtraCuenta(){
+  const n=DB.estado().pendientes;
+  confirmar('¿Usar otra cuenta?','La app de '+enmascarar(P.contacto&&P.contacto.email)+' se saca de este celular. '
+    +(n?'Ojo: hay '+(n===1?'1 cambio que no se guardó':n+' cambios que no se guardaron')+' en esa cuenta y se '+(n===1?'pierde.':'pierden.'):'Sus datos siguen guardados en su cuenta.'),'Usar otra',()=>{
+    Object.keys(localStorage).filter(k=>/^fin(db)?_/.test(k)).forEach(k=>localStorage.removeItem(k));
+    location.reload();
+  });
+}
 // Más → Tu cuenta → Cerrar sesión. Los datos quedan en este celular (y en la cuenta, si hay proyecto).
 function cerrarSesion(){
-  const sub=DB.estado().activo?'Tus datos quedan guardados en tu cuenta. Para volver a verlos, entrás con tu email y tu contraseña.'
+  const n=DB.estado().activo?DB.estado().pendientes:0;
+  const sub=n?'Hay '+(n===1?'1 cambio que todavía no se guardó':n+' cambios que todavía no se guardaron')+' en tu cuenta: '+(n===1?'queda':'quedan')+' en este celular y se '+(n===1?'sube':'suben')+' cuando vuelvas a entrar acá.'
+    :DB.estado().activo?'Tus datos quedan guardados en tu cuenta. Para volver a verlos, entrás con tu email y tu contraseña.'
     :'Tus datos quedan en este celular. Para volver a verlos, entrás con tu email y tu contraseña.';
   confirmar('¿Cerrar sesión?',sub,'Cerrar sesión',async()=>{
     await Cuenta.salir();

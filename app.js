@@ -42,7 +42,15 @@ let P=null,CUR={code:'UYU',sym:'$U',loc:'es-UY'};
 function leerPerfil(){try{return JSON.parse(localStorage.getItem('fin_perfil')||'null')}catch(e){return null}}
 function guardarPerfil(){try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}af({action:'setperfil',perfil:P});}
 function rateKey(){return 'fin_usd_'+CUR.code}
+// Íconos, colores y la meta bajan de la base y van directo al HTML: acá quedan en un emoji, un color y un número de verdad.
+function limpiarPerfil(p){
+  const ic=(v,d)=>unIcono(String(v||'').replace(/[<>&"'`]/g,''))||d;
+  [...(p.catsE||[]),...(p.catsI||[])].forEach(c=>{c.i=ic(c.i,'🏷️');if(!/^#[0-9a-f]{3,8}$/i.test(c.c||''))delete c.c;});
+  (p.metodos||[]).forEach(m=>{m.i=ic(m.i,'💳')});
+  if(p.goal)p.goal.amt=Number(p.goal.amt)||0;
+}
 function aplicarPerfil(){
+  limpiarPerfil(P);
   const pa=paisDe(P.pais);
   CUR={code:pa.cur,sym:pa.sym,loc:pa.loc};
   S.usdRate=CUR.code==='USD'?1:(parseFloat(localStorage.getItem(rateKey()))||pa.usd);
@@ -100,12 +108,13 @@ function curMonthFirst(){const d=new Date();return d.getFullYear()+'-'+p2(d.getM
 // Presupuesto vigente: por categoría, la fila con Vigente_desde <= 1° del mes más reciente
 function vigenteFor(cat,first){
   let best=null;
-  S.budsheet.forEach(b=>{if(b.categoria===cat&&b.desde<=first&&b.monto>0&&(!best||b.desde>best.desde))best=b;});
-  return best;
+  S.budsheet.forEach(b=>{if(b.categoria===cat&&b.desde<=first&&(!best||b.desde>best.desde))best=b;});
+  return best&&best.monto>0?best:null;  // en 0: lo quitó desde ese mes
 }
 function vigenteBudgets(first){
   const map={};
-  S.budsheet.forEach(b=>{if(b.desde<=first&&b.monto>0&&(!map[b.categoria]||b.desde>map[b.categoria].desde))map[b.categoria]=b;});
+  S.budsheet.forEach(b=>{if(b.desde<=first&&(!map[b.categoria]||b.desde>map[b.categoria].desde))map[b.categoria]=b;});
+  Object.keys(map).forEach(k=>{if(!(map[k].monto>0))delete map[k];});
   return map;
 }
 
@@ -158,7 +167,8 @@ async function apiSetBudget(cat,monto){
   if(monto>0){
     if(i>=0)S.budsheet[i]={categoria:cat,monto,desde,fijo};
     else S.budsheet.push({categoria:cat,monto,desde,fijo});
-  }else if(i>=0)S.budsheet.splice(i,1);
+  }else if(S.budsheet.some(b=>b.categoria===cat&&b.desde<desde&&b.monto>0)){const f={categoria:cat,monto:0,desde,fijo};if(i>=0)S.budsheet[i]=f;else S.budsheet.push(f);}
+  else if(i>=0)S.budsheet.splice(i,1);
   saveBudSheet();
   if(!DB.on())return;
   const r=await af({action:'setbudget',categoria:cat,monto,desde});
@@ -1367,7 +1377,8 @@ function empezarDeCero(){
   const nube=DB.estado().activo;
   const sub=nube?'Se borran tus movimientos, gastos fijos, topes, inversiones, tu celular y la configuración, en tu cuenta y en este celular. Tu cuenta sigue: entrás con tu email y empezás de cero. No se puede deshacer.'
     :'Se borran tus movimientos, gastos fijos, topes, inversiones, tu email y celular y la configuración de este dispositivo. No se puede deshacer.';
-  confirmar('¿Borrar todo?',sub,'Borrar todo',async()=>{
+  const f=PLAN_EST&&PLAN_EST.fila,paga=nube&&f&&f.estado==='authorized'&&f.proximo_cobro;
+  confirmar('¿Borrar todo?',sub+(paga?' Tu plan sigue activo y se sigue cobrando: si no lo querés, cancelalo antes.':''),'Borrar todo',async()=>{
     // Con cuenta, primero se borra en la cuenta: si no hay internet no se borra nada (si no, volvería a bajar).
     if(nube){const r=await DB.borrarCuenta();if(!r.ok){toast(r.motivo==='red'?'Sin conexión: para borrar todo necesitás internet':'No se pudo borrar. Probá de nuevo en un rato');return;}}
     await Cuenta.salir();
@@ -1550,7 +1561,15 @@ function nubeIniciar(){
   _nube=true;
   DB.alCambiar(nubeCambios);
   window.addEventListener('online',()=>DB.sincronizar());
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')DB.sincronizar();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')nubeVolver();});
+}
+// Vuelve a la app (la del ícono queda abierta días): se sincroniza y se revisan la sesión y el plan.
+async function nubeVolver(){
+  const r=await DB.sincronizar();
+  if(document.getElementById('app').hidden||document.querySelector('.ov.open,.conf-dial.open'))return;  // está en otra pantalla o cargando algo
+  if(r&&r.motivo==='sesion'){pwSinSesion();return;}
+  const e=await planReleer();
+  if(Plan.atrasado(e.fila))planRevisar();
 }
 function nubeCambios(c){
   if(c.perfil&&P){const id=P.cuentaId;P=c.perfil;if(id&&!P.cuentaId)P.cuentaId=id;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}aplicarPerfil();}

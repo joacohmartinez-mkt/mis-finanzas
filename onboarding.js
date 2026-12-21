@@ -273,14 +273,16 @@ async function obCrearCuenta(){
     }
     return;
   }
-  OB.clave='';
+  if(!OB.rehacer&&Cuenta.modo()==='real')DB.deCuenta(r.sesion.user.id);
   // Ese email ya tenía la app armada (de otro celular): se trae esa, sin pisar su perfil ni duplicar fijos.
   if(yaTenia&&!OB.rehacer&&Cuenta.modo()==='real'){
     const ya=await cuBajarDeLaNube(r.sesion);
     if(ya){toast('Ya tenías tu app en esta cuenta: te la traje ✓');return;}
     if(!OB)return;
+    // No se pudo leer si ya tenía app: seguir de largo podría pisarla.
+    if(ya===null){await Cuenta.salir();if(!OB)return;OB.enviando=false;obCta();const e=document.getElementById('ob-envio-err');if(e)e.textContent='No hay conexión. Revisá internet y probá de nuevo.';return;}
   }
-  OB.enviando=false;OB.contactoOk=true;
+  OB.clave='';OB.enviando=false;OB.contactoOk=true;
   obBorradorGuardar();obVibrar();obIrA('listo');
 }
 // "Ese email ya tiene cuenta" → a la pantalla de entrar (o de recuperar la contraseña), con el email escrito.
@@ -459,6 +461,8 @@ function obRender(mismaPantalla){
   const p=obPaso();
   // Antes del "¡Listo!" pasa por el plan (paywall). Al rehacerla ya está en la app: no se vuelve a pedir.
   if(p==='listo'&&!OB.rehacer&&!OB.planOk){
+    // Al ir a pagar la página se recarga: lo que respondió queda guardado (también si entró a una cuenta que ya tenía).
+    const s=Cuenta.sesion();if(s){if(!Cuenta.emailNorm(OB.email))OB.email=s.user.email;obBorradorGuardar();}
     puertaPlan(()=>{if(!OB)return;OB.planOk=true;document.getElementById('ob').hidden=false;document.getElementById('app').hidden=true;obRender();},{desde:'registro'});
     return;
   }

@@ -665,7 +665,7 @@ button,[role="button"]{touch-action:manipulation}
 .ob-globo::before{content:'';position:absolute;left:-6px;top:20px;width:10px;height:10px;background:var(--surf);border-left:1px solid var(--brd);border-bottom:1px solid var(--brd);transform:rotate(45deg)}
 .ob-dice{font-size:13.5px;color:var(--t2);line-height:1.4;margin-bottom:4px;text-wrap:pretty}
 .ob-globo .ob-h2{font-size:20px}
-.ob-gsub{font-size:13.5px;color:var(--t2);line-height:1.4;margin-top:4px;text-wrap:pretty}
+.ob-gsub{overflow-wrap:anywhere;font-size:13.5px;color:var(--t2);line-height:1.4;margin-top:4px;text-wrap:pretty}
 
 /* Objetivo: lista corta de una sola línea */
 .ob-opts-sm{gap:7px}
@@ -965,3 +965,4 @@ button,[role="button"]{touch-action:manipulation}
 .in-link{margin-top:12px;padding:12px 14px;border:1px solid var(--brd);border-radius:12px;background:var(--surf);font-size:13.5px;color:var(--t1);overflow-wrap:anywhere}
 .in-link span{-webkit-user-select:all;user-select:all}
 @media (prefers-reduced-motion:reduce){.ob-step.in .in-yo{animation:none}}
+.pw-otro{align-self:flex-start;margin-top:6px}

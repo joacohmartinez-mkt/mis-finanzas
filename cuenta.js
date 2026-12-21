@@ -69,14 +69,14 @@ const Cuenta=(function(){
   function sesion(){const s=leer();return s&&s.modo===modo()&&s.user&&s.user.id?s:null}
 
   const llamar=(ruta,cuerpo,token)=>llamarRuta('/auth/v1'+ruta,'POST',cuerpo,token);
-  async function llamarRuta(ruta,metodo,cuerpo,token,extra){
+  async function llamarRuta(ruta,metodo,cuerpo,token,extra,ms){
     let r,t;
     try{
       const h=Object.assign({},extra||{},{apikey:cfg.anon});
       if(metodo!=='GET')h['Content-Type']='application/json';
       if(token)h.Authorization='Bearer '+token;
       const ac=typeof AbortController!=='undefined'?new AbortController():null;
-      const corte=new Promise((_,mal)=>{t=setTimeout(()=>{if(ac)ac.abort();mal(new Error('sin respuesta'))},espera)});
+      const corte=new Promise((_,mal)=>{t=setTimeout(()=>{if(ac)ac.abort();mal(new Error('sin respuesta'))},ms||espera)});
       const o={method:metodo,headers:h,signal:ac&&ac.signal};
       if(metodo!=='GET')o.body=JSON.stringify(cuerpo||{});
       r=await Promise.race([red(cfg.url+ruta,o),corte]);
@@ -126,6 +126,7 @@ const Cuenta=(function(){
     if(q.get('error')||q.get('error_code'))return{ok:false,tipo:q.get('type')||'',error:{tipo:'link',msg:'Ese link ya venció o ya se usó. Pedí uno nuevo.'}};
     const access=q.get('access_token'),refresh=q.get('refresh_token');
     if(!access||!refresh)return null;
+    if(q.get('type')!=='recovery')return null;  // la app sólo manda links para cambiar la contraseña: otro no puede abrir sesión
     const p=delToken(access);
     const s=p&&sesionDe({access_token:access,refresh_token:refresh,expires_in:q.get('expires_in'),
       user:{id:p.sub,email:p.email,user_metadata:p.user_metadata}},reloj());
@@ -140,26 +141,34 @@ const Cuenta=(function(){
     return llamarRuta('/auth/v1/user','PUT',{password:String(clave)},s.access);
   }
   // Sesión al día: la renueva si está por vencer. Sin internet se mantiene (los datos están en el celular).
-  // Si Supabase dice que ya no vale, se borra y hay que volver a entrar.
+  // Sólo si Supabase dice que ya no vale se borra y hay que volver a entrar: un tropiezo (5xx, 429) no saca a nadie.
+  // Una renovación a la vez: el código para renovar sirve una sola vez.
+  let renovando=null;
   async function sesionValida(){
     const s=sesion();if(!s)return null;
     if(s.modo==='prueba'||!porVencer(s,reloj()))return s;
+    if(!renovando)renovando=renovar(s).finally(()=>{renovando=null});
+    return renovando;
+  }
+  async function renovar(s){
     const r=await llamar('/token?grant_type=refresh_token',{refresh_token:s.refresh});
     if(r.ok){const n=sesionDe(r.data,reloj());if(n){guardar(n);return n;}}
-    if(r.error&&r.error.tipo==='red')return s;
+    if(r.ok||!r.status||r.status>=500||r.status===429)return s;
     borrar();return null;
   }
   // Pedido a la base o a una función del servidor, con la sesión al día. Sin sesión real: 401.
-  // o.headers: encabezados de más (por ejemplo Prefer, para guardar filas que ya existen).
+  // o.headers: encabezados de más (por ejemplo Prefer, para guardar filas que ya existen). o.espera: ms, si hace falta más que lo común.
   async function api(ruta,o){
     o=o||{};
     const s=await sesionValida();
     if(!s||s.modo!=='real')return{ok:false,status:401,error:{tipo:'sesion',msg:'Tenés que volver a entrar.'}};
-    return llamarRuta(ruta,o.metodo||'POST',o.cuerpo,s.access,o.headers);
+    // No se pudo renovar por la conexión: con un token vencido la base diría "sin sesión" y lo sacaría de la cuenta.
+    if(s.vence<=reloj())return{ok:false,status:0,error:errorDe(0,null)};
+    return llamarRuta(ruta,o.metodo||'POST',o.cuerpo,s.access,o.headers,o.espera);
   }
   async function salir(){
     const s=sesion();
-    if(s&&s.modo==='real')await llamar('/logout',{},s.access);  // si falla, igual se sale en este celular
+    if(s&&s.modo==='real')await llamar('/logout?scope=local',{},s.access);  // sólo este celular: los otros siguen adentro. Si falla, igual se sale acá
     borrar();
   }
 
