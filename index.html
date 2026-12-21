@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="robots" content="noindex"><!-- en etapa de prueba: que los buscadores no la muestren -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f0f0ef">
+<title>Mis finanzas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- ?v= obliga al navegador a bajar la versión nueva: cambiarlo en cada cambio de CSS o JS -->
+<link rel="stylesheet" href="estilos.css?v=20261220f">
+</head>
+<body>
+
+<div id="app" hidden>
+  <div class="top-bar">
+    <span class="app-name" id="app-name">Mis finanzas</span>
+    <div class="month-nav">
+      <button class="mn-btn" onclick="prevM()" aria-label="Mes anterior">‹</button>
+      <span id="mlbl" aria-live="polite"></span>
+      <button class="mn-btn" onclick="nextM()" aria-label="Mes siguiente">›</button>
+    </div>
+    <span class="rate-badge" id="rate-badge" title="Precio del dólar en tu moneda"></span>
+  </div>
+  <div class="period-bar" id="period-bar">
+    <button class="ps-btn" id="ps-sem" onclick="setPeriod('semana')">Semana</button>
+    <button class="ps-btn a" id="ps-mes" onclick="setPeriod('mes')">Mes</button>
+    <button class="ps-btn" id="ps-tri" onclick="setPeriod('trimestre')">Trim.</button>
+    <button class="ps-btn" id="ps-ano" onclick="setPeriod('anual')">Año</button>
+    <button class="ps-btn ps-eye" id="ps-eye" onclick="toggleBal()" aria-label="Mostrar u ocultar montos" title="Mostrar/ocultar montos">👁️</button>
+  </div>
+  <div class="met-bar" id="met-bar" aria-label="Filtrar por método"></div>
+  <div class="tab-content" id="tc"></div>
+  <nav class="bot-nav" aria-label="Secciones">
+    <button type="button" class="nav-item a" id="nav0" onclick="setTab(0)"><span class="nav-ico" aria-hidden="true">🏠</span><span class="nav-lbl">Principal</span></button>
+    <button type="button" class="nav-item" id="nav3" onclick="setTab(3)"><span class="nav-ico" aria-hidden="true">🚦</span><span class="nav-lbl">Mes actual</span></button>
+    <button type="button" class="nav-item" id="nav1" onclick="setTab(1)"><span class="nav-ico" aria-hidden="true">📊</span><span class="nav-lbl">Dashboard</span></button>
+    <button type="button" class="nav-item" id="nav2" onclick="setTab(2)"><span class="nav-ico" aria-hidden="true">⚙️</span><span class="nav-lbl">Más</span></button>
+  </nav>
+</div>
+
+<!-- FORM MOV -->
+<div class="ov" id="ov-form" onclick="closeOv(event,'ov-form')">
+  <div class="sheet">
+    <div class="handle"></div>
+    <div class="edit-bar" id="edit-bar" style="display:none">
+      <span class="edit-lbl">Editando</span>
+      <button class="edit-cancel" onclick="cancelEdit()">✕ Cancelar</button>
+    </div>
+    <div class="sheet-hdr">
+      <span class="sheet-ttl" id="form-ttl">Nuevo movimiento</span>
+      <button class="sheet-close" onclick="closeOv(null,'ov-form')" aria-label="Cerrar">×</button>
+    </div>
+    <div class="sheet-body">
+      <div class="type-toggle">
+        <button class="type-btn ae" id="tb-e" onclick="setTipo('EGRESO')">▼ Egreso</button>
+        <button class="type-btn" id="tb-i" onclick="setTipo('INGRESO')">▲ Ingreso</button>
+      </div>
+      <div class="amt-display">
+        <span class="amt-cur cur-sym">$U</span><span class="amt-num" id="amt-num">0</span>
+      </div>
+      <div class="numpad">
+        <button class="np" onclick="npP('1')">1</button><button class="np" onclick="npP('2')">2</button><button class="np" onclick="npP('3')">3</button>
+        <button class="np" onclick="npP('4')">4</button><button class="np" onclick="npP('5')">5</button><button class="np" onclick="npP('6')">6</button>
+        <button class="np" onclick="npP('7')">7</button><button class="np" onclick="npP('8')">8</button><button class="np" onclick="npP('9')">9</button>
+        <button class="np" onclick="npP('.')" aria-label="Coma decimal">,</button><button class="np" onclick="npP('0')">0</button><button class="np del" onclick="npDel()" aria-label="Borrar">⌫</button>
+      </div>
+      <div class="fg"><label class="fg-lbl" for="f-motivo">Motivo</label><input class="fi" type="text" id="f-motivo" placeholder="¿En qué?" autocomplete="off"></div>
+      <div class="fg"><label class="fg-lbl">Categoría</label><div class="cat-grid" id="catgrid"></div></div>
+      <div class="fg">
+        <label class="fg-lbl">Fecha</label>
+        <div class="chips">
+          <div class="chip s" id="dc-h" onclick="setFecha('h')">Hoy</div>
+          <div class="chip" id="dc-a" onclick="setFecha('a')">Ayer</div>
+          <div class="chip" id="dc-o" onclick="setFecha('o')"><span id="dc-o-text">📅 Elegir</span></div>
+        </div>
+        <input type="date" id="dhidden" onchange="setFechaCustom(this.value)" style="display:none;margin-top:8px;width:100%;border:1px solid var(--brd);border-radius:10px;padding:10px 13px;font-family:'Inter',sans-serif;font-size:16px;color:var(--t1);background:var(--bg);outline:none;transition:border-color .15s">
+      </div>
+      <div class="fg" id="fg-met">
+        <span class="fg-lbl">Método</span>
+        <div class="chips" id="met-chips"></div>
+      </div>
+      <div class="fg" id="fg-cuotas" hidden>
+        <span class="fg-lbl" id="cuota-lbl">Cuotas</span>
+        <div class="chips" id="cuota-chips" role="group" aria-labelledby="cuota-lbl"></div>
+        <p class="cuota-hint" id="cuota-hint" aria-live="polite"></p>
+      </div>
+      <div class="fg"><label class="fg-lbl" for="f-nota">Nota <span style="font-weight:400;text-transform:none;font-size:10px;color:var(--t3)">(opcional)</span></label><input class="fi" type="text" id="f-nota" placeholder="Detalle extra…"></div>
+      <button class="savebtn" onclick="saveForm()">Guardar</button>
+      <button class="delbtn" id="del-btn" onclick="askDel()" style="display:none">🗑 Eliminar movimiento</button>
+    </div>
+  </div>
+</div>
+
+<!-- FORM RECURRENTE -->
+<div class="ov" id="ov-rec" onclick="closeOv(event,'ov-rec')">
+  <div class="sheet">
+    <div class="handle"></div>
+    <div class="sheet-hdr">
+      <span class="sheet-ttl" id="rec-form-ttl">Nuevo gasto fijo</span>
+      <button class="sheet-close" onclick="closeOv(null,'ov-rec')" aria-label="Cerrar">×</button>
+    </div>
+    <div class="sheet-body">
+      <div class="fg"><label class="fg-lbl" for="rf-name">Nombre</label><input class="fi" type="text" id="rf-name" placeholder="Ej: Alquiler, gimnasio, Netflix…"></div>
+      <div class="fg">
+        <label class="fg-lbl">Monto</label>
+        <div class="amt-display" style="border-bottom:1px solid var(--brd);padding:6px 0 10px;margin-bottom:0">
+          <span class="amt-cur cur-sym">$U</span>
+          <span class="amt-num" id="rf-amt-num" style="font-size:36px">0</span>
+        </div>
+        <div class="numpad" style="margin-top:10px">
+          <button class="np" onclick="rfNpP('1')">1</button><button class="np" onclick="rfNpP('2')">2</button><button class="np" onclick="rfNpP('3')">3</button>
+          <button class="np" onclick="rfNpP('4')">4</button><button class="np" onclick="rfNpP('5')">5</button><button class="np" onclick="rfNpP('6')">6</button>
+          <button class="np" onclick="rfNpP('7')">7</button><button class="np" onclick="rfNpP('8')">8</button><button class="np" onclick="rfNpP('9')">9</button>
+          <button class="np" onclick="rfNpP('.')" aria-label="Coma decimal">,</button><button class="np" onclick="rfNpP('0')">0</button><button class="np del" onclick="rfNpDel()" aria-label="Borrar">⌫</button>
+        </div>
+      </div>
+      <div class="fg"><label class="fg-lbl">Categoría</label><div class="cat-grid" id="rf-catgrid"></div></div>
+      <div class="fg" id="rf-fg-met">
+        <span class="fg-lbl">Método</span>
+        <div class="chips" id="rf-met-chips"></div>
+      </div>
+      <div class="fg">
+        <label class="fg-lbl" for="rf-day">Día del mes</label>
+        <input class="fi" type="number" id="rf-day" placeholder="Vacío = fin de mes" min="1" max="31" inputmode="numeric">
+      </div>
+      <div class="fg">
+        <label class="fg-lbl" for="rf-clave" title="La app da el fijo por pago cuando un gasto de esa categoría tiene esta palabra en el motivo. Vacío = usa el nombre. Varias, separadas por coma.">Palabra clave</label>
+        <input class="fi" type="text" id="rf-clave" placeholder="Opcional · cómo lo anotás (ej: luz)" autocapitalize="off" autocomplete="off">
+      </div>
+      <button class="savebtn" onclick="saveRec()">Guardar</button>
+      <button class="delbtn" id="del-rec-btn" onclick="askDelRec()" style="display:none">🗑 Eliminar</button>
+    </div>
+  </div>
+</div>
+
+<!-- CONFIRM -->
+<div class="conf-dial" id="conf" role="alertdialog" aria-modal="true" aria-labelledby="cc-ttl" aria-describedby="cc-sub">
+  <div class="conf-card">
+    <div class="cc-ttl" id="cc-ttl">¿Eliminar?</div>
+    <p class="cc-sub" id="cc-sub">Esta acción no se puede deshacer.</p>
+    <div class="cc-row">
+      <button class="cc-cancel" id="cc-cancel" onclick="closeConf()">Cancelar</button>
+      <button class="cc-ok" id="cc-ok" onclick="doDelete()">Eliminar</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- ONBOARDING (una sola vez) -->
+<div id="ob" class="ob" hidden>
+  <div class="ob-top">
+    <button type="button" class="ob-back" id="ob-back" onclick="obAtras()" aria-label="Atrás">‹</button>
+    <div class="ob-bar" id="ob-bar" role="progressbar" aria-valuemin="0" aria-valuemax="8" aria-valuenow="0" aria-label="Progreso"><div class="ob-bar-fill" id="ob-bar-fill"></div></div>
+    <button type="button" class="ob-skip" id="ob-skip" onclick="obSaltar()">Saltar</button>
+  </div>
+  <div class="ob-preview" id="ob-preview" aria-hidden="true" hidden></div>
+  <main class="ob-stage" id="ob-stage"></main>
+  <div class="ob-foot">
+    <button type="button" class="ob-cta" id="ob-cta">Empezar</button>
+    <button type="button" class="ob-alt" id="ob-alt" hidden></button>
+    <div class="ob-hint" id="ob-hint"></div>
+  </div>
+</div>
+
+<script src="config.js?v=20261220f"></script>
+<script src="catalogo.js?v=20261220f"></script>
+<script src="logica.js?v=20261220f"></script>
+<script src="datos.js?v=20261220f"></script>
+<script src="app.js?v=20261220f"></script>
+<script src="cuenta.js?v=20261220f"></script>
+<script src="plan.js?v=20261220f"></script>
+<script src="onboarding.js?v=20261220f"></script>
+<script src="acceso.js?v=20261220f"></script>
+<script src="paywall.js?v=20261220f"></script>
+<script>inicio()</script>
+</body>
+</html>

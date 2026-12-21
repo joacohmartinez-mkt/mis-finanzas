@@ -1,0 +1,93 @@
+// Lógica pura (sin S ni DOM). Testeada en tests/margen.test.js.
+// ── COTIZACIONES (lógica pura) — testeada en tests/cotizaciones.test.js, sin S ni DOM ──
+// cots = {id:[[AAAA-MM-DD, precio], …]} ordenado por fecha (viene de la capa de datos).
+const INV_COL=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#6250d6'];  // un color fijo por posición, en orden
+function isoAdd(iso,n){const p=String(iso).split('-');return new Date(Date.UTC(+p[0],+p[1]-1,+p[2])+n*864e5).toISOString().slice(0,10)}
+function invLast(cots,id){const s=cots&&cots[id];return s&&s.length?s[s.length-1]:null}
+// Línea de cada tarjeta: desde la compra, y al menos los últimos 90 días (para ver de dónde venía).
+function invSerie(cots,iv,hoy){
+  const s=(cots&&cots[iv.id])||[];
+  const desde=[iv.buyDate||hoy,isoAdd(hoy,-90)].sort()[0];
+  return s.filter(r=>r[0]>=desde);
+}
+// Gráfico conjunto: % contra el precio de compra, cada posición desde su fecha de compra
+// (arranca en 0 % ese día) y recortado a `desde` (1M / 3M / desde compra).
+function invPctSeries(cots,invs,desde){
+  return invs.filter(iv=>iv.buyPrice>0&&iv.buyDate&&cots&&cots[iv.id]).map(iv=>{
+    const from=[iv.buyDate,desde].sort()[1];
+    const pct=p=>(p/iv.buyPrice-1)*100;
+    const pts=cots[iv.id].filter(r=>r[0]>=from).map(r=>[r[0],pct(r[1])]);
+    if(iv.buyDate>=desde)pts.unshift([iv.buyDate,0]);  // el día de compra: 0 % y, si hay, el cierre de ese día
+    else{const prev=cots[iv.id].filter(r=>r[0]<desde).pop();if(prev)pts.unshift([desde,pct(prev[1])]);}
+    return {id:iv.id,pts};
+  }).filter(s=>s.pts.length);
+}
+// Líneas de la grilla del eje Y (en %): un paso redondo según el rango, siempre con el 0.
+function pctTicks(mn,mx){
+  const span=Math.max(mx-mn,1),step=[1,2,5,10,20,25,50,100].find(s=>span/s<=4)||200;
+  const out=[];for(let v=Math.floor(mn/step)*step;v<=Math.ceil(mx/step)*step;v+=step)out.push(v+0);
+  if(!out.includes(0))out.push(0);
+  return out.sort((a,b)=>a-b);
+}
+// ── /COTIZACIONES
+
+// ── FIJOS + MARGEN (lógica pura) — testeada en tests/margen.test.js, sin S ni DOM ──
+function normTxt(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
+// La clave tiene que arrancar una palabra; las de menos de 4 letras, ser la palabra entera
+// ("ute" no tiene que matchear "utensilios"). Varias claves separadas por coma.
+function claveMatch(motivo,clave){
+  const t=normTxt(motivo);
+  return normTxt(clave).split(',').map(k=>k.trim()).filter(Boolean).some(k=>{
+    const ek=k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+    return new RegExp('(^|[^a-z0-9])'+ek+(k.length<4?'([^a-z0-9]|$)':'')).test(t);
+  });
+}
+// Matchea por la clave y también por el nombre: pagar desde la lista anota el nombre como motivo.
+function fijoPagado(f,movs){
+  const clave=(f.clave||'')+','+(f.nombre||'');
+  return (movs||[]).filter(m=>m.tipo==='EGRESO'&&m.categoria===f.categoria&&claveMatch(m.motivo,clave)).reduce((a,m)=>a+(parseFloat(m.monto)||0),0);
+}
+// Por fijo: lo pagado este mes, si sigue pendiente, y el estimado
+// (lo pagado; si falta, lo del mes anterior; si no hay, el monto de la lista).
+function fijosEstado(fijos,movs,prevMovs){
+  return (fijos||[]).map(f=>{
+    const pagado=fijoPagado(f,movs),pend=pagado<=0;
+    return{f,pagado,pend,est:pend?Math.max(fijoPagado(f,prevMovs),parseFloat(f.monto)||0):pagado};
+  });
+}
+// margen = ingresos − egresos − fijos pendientes − lo que queda de cada tope variable.
+// Las categorías marcadas fijas no reservan nada más allá de sus fijos.
+function calcMargen(movs,buds,fijos,prevMovs){
+  let ing=0,egr=0;const catT={};
+  (movs||[]).forEach(m=>{const v=parseFloat(m.monto)||0;if(m.tipo==='INGRESO')ing+=v;else if(m.tipo==='EGRESO'){egr+=v;catT[m.categoria]=(catT[m.categoria]||0)+v;}});
+  const items=fijosEstado(fijos,movs,prevMovs);
+  const pendCat={};let falta=0,nPend=0;
+  items.forEach(x=>{if(x.pend){falta+=x.est;nPend++;pendCat[x.f.categoria]=(pendCat[x.f.categoria]||0)+x.est;}});
+  const resto={};let reservado=0;
+  Object.keys(buds||{}).forEach(c=>{
+    if(buds[c].fijo)return;
+    resto[c]=Math.max(0,buds[c].monto-(catT[c]||0)-(pendCat[c]||0));
+    reservado+=resto[c];
+  });
+  return{ing,egr,falta,reservado,margen:ing-egr-falta-reservado,nPend,items,resto,catT};
+}
+function simGasto(mg,monto,cat){
+  const a=Math.max(0,parseFloat(monto)||0),deTope=Math.min(a,mg.resto[cat]||0);
+  return{deTope,deMargen:a-deTope,margen:mg.margen-(a-deTope)};
+}
+// Proyección de una categoría que tiene fijos; null = sin fijos, vale la regla de siempre.
+function proyCat(b,spent,its,dim,day){
+  if(!its.length)return null;
+  const pag=its.reduce((a,x)=>a+x.pagado,0),pen=its.reduce((a,x)=>a+(x.pend?x.est:0),0);
+  return b.fijo?spent+pen:Math.max(0,spent-pag)*dim/day+pag+pen;
+}
+// Cierre probable = ingresos − egresos − fijos pendientes − variables al ritmo del mes.
+// El ritmo sale de lo gastado en categorías no fijas (con o sin tope), sin contar los fijos ya pagados.
+function calcCierre(mg,buds,day,dim){
+  const pagCat={};(mg.items||[]).forEach(x=>{pagCat[x.f.categoria]=(pagCat[x.f.categoria]||0)+x.pagado});
+  let varT=0;
+  Object.keys(mg.catT||{}).forEach(c=>{if(buds&&buds[c]&&buds[c].fijo)return;varT+=Math.max(0,mg.catT[c]-(pagCat[c]||0));});
+  const diario=day>0?varT/day:0,resta=Math.max(0,dim-day),resto=diario*resta;
+  return{diario,resta,resto,cierre:mg.ing-mg.egr-mg.falta-resto};
+}
+// ── /FIJOS + MARGEN ──

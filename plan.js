@@ -1,0 +1,112 @@
+// Plan (suscripción): leer en qué estado está, empezarlo con Mercado Pago y cancelarlo.
+//
+// La única prueba de pago es la fila de la tabla "suscripciones" en Supabase, que escribe el servidor
+// cuando Mercado Pago avisa. La app solo la lee (cada persona ve la suya). Volver del checkout no prueba nada.
+//
+// En MODO PRUEBA (sin proyecto en config.js) el pago se simula en este celular y la pantalla lo dice.
+// Con proyecto configurado ese camino no existe: una fila simulada guardada no cuenta.
+const Plan=(function(){
+  const CACHE='fin_plan_cache';    // última fila que se vio, por si se abre sin conexión
+  const SIMULADO='fin_plan_prueba';  // pagos simulados del modo prueba (por cuenta)
+  const DIA=864e5;
+  let store=typeof localStorage!=='undefined'?localStorage:null;
+  let reloj=()=>Date.now();
+  let precios={mensual:199,anual:1390,diasPrueba:7};
+
+  function configurar(p){if(p)precios=Object.assign({},precios,p);}
+  const getPrecios=()=>Object.assign({},precios);
+
+  // ── Puras ──
+  // Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → nivelDeAcceso).
+  function nivelDe(fila,ahora){
+    if(!fila)return'sin_suscripcion';
+    if(fila.estado==='authorized')return'completo';
+    if(fila.estado==='paused')return'solo_lectura';
+    if(fila.acceso_hasta&&new Date(fila.acceso_hasta)>ahora)return'completo';
+    if(fila.estado==='pending'&&!fila.acceso_hasta)return'sin_suscripcion';
+    return'solo_lectura';
+  }
+  // Cuánto se ahorra con el anual frente a 12 meses del mensual (en %, redondeado para abajo).
+  function ahorroAnual(p){const m=(p.mensual||0)*12;return m>0&&p.anual<m?Math.floor((1-p.anual/m)*100):0}
+  const anualPorMes=p=>Math.round((p.anual||0)/12);
+  // Línea de tiempo de la prueba: aviso 2 días antes del cobro.
+  function fechasPrueba(hoy,dias){return{aviso:new Date(hoy+Math.max(0,dias-2)*DIA),cobro:new Date(hoy+dias*DIA)}}
+  const conPrueba=(fila,p)=>(p.diasPrueba||0)>0&&!(fila&&fila.prueba_usada);
+
+  // ── Guardado local ──
+  const leerJSON=k=>{try{return JSON.parse(store.getItem(k)||'null')}catch(e){return null}};
+  const guardarJSON=(k,v)=>{try{store.setItem(k,JSON.stringify(v))}catch(e){}};
+  const uid=()=>{const s=Cuenta.sesion();return s&&s.user.id};
+  function filaSimulada(){if(Cuenta.modo()!=='prueba')return null;const t=leerJSON(SIMULADO)||{};return t[uid()]||null}
+  function guardarSimulada(f){const t=leerJSON(SIMULADO)||{};t[uid()]=f;guardarJSON(SIMULADO,t);}
+
+  // Lee la fila. {ok, fila} o {ok:false, red:true} sin conexión.
+  async function leer(){
+    const id=uid();if(!id)return{ok:false,sesion:true};
+    let fila;
+    if(Cuenta.modo()==='prueba')fila=filaSimulada();
+    else{
+      const r=await Cuenta.api('/rest/v1/suscripciones?select=estado,plan,monto,moneda,proximo_cobro,acceso_hasta,prueba_usada&user_id=eq.'+encodeURIComponent(id),{metodo:'GET'});
+      if(!r.ok)return r.status===0?{ok:false,red:true}:r.status===401?{ok:false,sesion:true}:{ok:false,error:true};
+      fila=Array.isArray(r.data)&&r.data[0]||null;
+    }
+    guardarJSON(CACHE,{uid:id,modo:Cuenta.modo(),fila,ts:reloj()});
+    return{ok:true,fila};
+  }
+  // Estado para decidir qué se muestra: {nivel, fila}. Si no se pudo leer (sin conexión o la base falló),
+  // usa la última fila vista de esta misma cuenta. Sin nada guardado: {nivel:null, sinRed|error}.
+  async function estado(){
+    const r=await leer();
+    if(r.ok)return{nivel:nivelDe(r.fila,new Date(reloj())),fila:r.fila};
+    if(r.sesion)return{nivel:null,sesion:true};
+    const c=leerJSON(CACHE);
+    if(c&&c.uid===uid()&&c.modo===Cuenta.modo())return{nivel:nivelDe(c.fila,new Date(reloj())),fila:c.fila,deMemoria:true};
+    return r.red?{nivel:null,sinRed:true}:{nivel:null,error:true};
+  }
+  // Se fue a pagar a Mercado Pago: al volver se muestra "confirmando" en vez de los planes (no prueba el pago).
+  const PEND='fin_pago_pend';
+  function marcarPago(plan){guardarJSON(PEND,{uid:uid(),plan,ts:reloj()});}
+  function pagoPendiente(){const m=leerJSON(PEND);return m&&m.uid===uid()&&reloj()-m.ts<36e5?m:null}
+  function olvidarPago(){try{store.removeItem(PEND)}catch(e){}}
+
+  // Empezar el plan. Real: el servidor crea la suscripción y devuelve el link de Mercado Pago.
+  // mostrado = {monto, dias}: lo que vio la persona. Si el servidor dice otro precio u otros días de prueba,
+  // no se abre el pago y se devuelve lo real para mostrarlo.
+  async function empezar(plan,mostrado){
+    if(plan!=='mensual'&&plan!=='anual')return{ok:false,error:'plan'};
+    if(Cuenta.modo()==='prueba'){
+      const ant=filaSimulada(),prueba=conPrueba(ant,precios),hoy=reloj();
+      const hasta=new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
+      guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:hasta,prueba_usada:true});
+      return{ok:true,simulado:true};
+    }
+    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:{plan}});
+    if(!r.ok){
+      if(r.status===409)return{ok:false,yaActivo:true};
+      if(r.status===401)return{ok:false,sesion:true};
+      return{ok:false,red:r.status===0,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos abrir el pago. Probá de nuevo en un rato.'};
+    }
+    const d=r.data||{};
+    if(!d.init_point)return{ok:false,msg:'No pudimos abrir el pago. Probá de nuevo en un rato.'};
+    const monto=Number(d.monto),dias=Number(d.dias_prueba)||0;
+    if(mostrado&&d.monto!=null&&(monto!==Number(mostrado.monto)||dias!==(Number(mostrado.dias)||0))){
+      precios[plan]=monto;
+      return{ok:false,cambio:true,monto,dias};
+    }
+    return{ok:true,url:d.init_point};
+  }
+  async function cancelar(){
+    if(Cuenta.modo()==='prueba'){
+      const f=filaSimulada();if(!f)return{ok:true};
+      f.estado='cancelled';guardarSimulada(f);return{ok:true,acceso_hasta:f.acceso_hasta};
+    }
+    const r=await Cuenta.api('/functions/v1/mp-cancelar-suscripcion',{cuerpo:{}});
+    if(!r.ok)return{ok:false,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos cancelar ahora. Probá de nuevo en un rato.'};
+    return{ok:true,acceso_hasta:r.data&&r.data.acceso_hasta||null};
+  }
+
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,leer,estado,empezar,cancelar,
+    marcarPago,pagoPendiente,olvidarPago,
+    _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
+})();
+if(typeof module!=='undefined')module.exports={Plan};

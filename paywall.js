@@ -1,0 +1,324 @@
+// Paywall: la puerta de la app y sus pantallas (tu app → 7 días gratis → planes).
+// Usa el mismo contenedor que el onboarding (#ob).
+//
+// Todo camino a la app pasa por puertaPlan(): al abrirla con sesión, al entrar a la cuenta y al terminar
+// el registro (antes del "¡Listo!"). Decide la fila de la base (Plan.estado), nunca la vuelta de Mercado Pago.
+//  · Plan activo, en prueba o con días que le quedan ... sigue.
+//  · Sin plan ........................................ paywall.
+//  · Ya no paga (pausado o vencido) .................. entra en solo lectura: ve y exporta, no anota nada nuevo.
+//  · App ya armada en el celular y nunca tuvo plan ..... también solo lectura (por ejemplo, un perfil de antes de
+//    cobrar): sus datos no quedan detrás del paywall. Alguien nuevo no llega acá sin pasar por el paywall.
+//    (Si todavía no terminó de armar la app no hay nada que ver: paywall.)
+//  · No se pudo leer ................................. la última fila vista; sin ninguna, "Probar de nuevo".
+//  · Modo prueba sin sesión (perfil de antes) ........ entra como antes: no hay cuenta con la que pagar.
+
+let PW=null;        // pantallas del paywall abiertas
+let PLAN_EST=null;  // último estado visto {nivel, fila}: lo usan Ajustes y el aviso de solo lectura
+const PW_CADA=3000,PW_INTENTOS=10;  // al volver de Mercado Pago: revisa cada 3 s durante 30 s
+
+Plan.configurar(window.FIN_PLANES);
+// Mercado Pago vuelve con ?pago=vuelta: se saca de la dirección (no prueba nada; lo que vale es la base).
+if(/[?&]pago=/.test(location.search))try{history.replaceState(null,'',location.pathname)}catch(e){}
+
+function pwPlata(n){return '$U\u202f'+String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.')}
+function pwFecha(t){return new Date(t).toLocaleDateString('es-UY',{day:'numeric',month:'long'})}
+function pwPor(plan){return plan==='anual'?'por año':'por mes'}
+
+// ── La puerta ──
+async function puertaPlan(luego,o){
+  o=o||{};
+  if(!Cuenta.sesion()){
+    if(o.desde==='app'&&Cuenta.modo()==='prueba'){PLAN_EST=null;pwCerrar();luego();planAviso();return;}
+    pwSinSesion();return;
+  }
+  const tok={};puertaPlan.tok=tok;
+  const carga=setTimeout(()=>{if(puertaPlan.tok===tok)pwAbrir('cargando',luego,o)},300);
+  const e=await Plan.estado();
+  clearTimeout(carga);
+  if(puertaPlan.tok!==tok)return;
+  if(e.sesion){pwSinSesion();return;}
+  if(e.nivel===null){pwAbrir('sinred',luego,o);return;}
+  // Volvió de pagar y la base todavía no lo muestra: se espera ahí, también si estaba en solo lectura.
+  if(e.nivel!=='completo'&&Plan.pagoPendiente()){o.fila=e.fila;pwAbrir('confirmando',luego,o);return;}
+  if(e.nivel==='completo'||(o.desde==='app'&&!o.directo&&P&&P.onboarded)){
+    PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
+    if(e.nivel==='completo')Plan.olvidarPago();
+    pwCerrar();luego();planAviso();return;
+  }
+  o.fila=e.fila;
+  pwAbrir(o.directo?(Plan.conPrueba(e.fila,Plan.precios())?'tiempo':'planes'):'plan',luego,o);
+}
+// Entrar a la app desde el inicio o después de entrar a la cuenta.
+function entrarConPlan(){
+  puertaPlan(()=>{CU=null;document.getElementById('ob').hidden=true;entrarApp();},{desde:'app'});
+}
+// La sesión venció (o la base no la acepta): se pide entrar de nuevo. El registro a medio terminar queda guardado.
+async function pwSinSesion(){
+  const email=OB?OB.email:(P&&P.contacto&&P.contacto.email)||'';
+  pwCerrar();
+  if(Cuenta.sesion())await Cuenta.salir();  // la que el servidor ya no acepta se borra de este celular
+  cuAbrir('email',{email,volver:false,modo:'entrar'});
+}
+
+// ── Pantallas ──
+function pwAbrir(p,luego,o){
+  CU=null;
+  const ant=PW;
+  PW={p,luego,o:o||{},fila:o&&o.fila||null,plan:ant&&ant.plan||'anual',enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
+  const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
+  document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
+  if(typeof tourCerrar==='function')tourCerrar();
+  pwRender();
+}
+function pwCerrar(){
+  if(!PW)return;
+  PW=null;
+  const sk=document.getElementById('ob-skip');sk.textContent='Saltar';sk.onclick=()=>obSaltar();sk.removeAttribute('aria-label');
+}
+function pwConPrueba(){return !PW.sinPrueba&&Plan.conPrueba(PW.fila,Plan.precios())}
+function pwPasos(){
+  if(PW.o.directo)return pwConPrueba()?['tiempo','planes']:['planes'];
+  return pwConPrueba()?['plan','tiempo','planes']:['plan','planes'];
+}
+function pwIr(p,dir){PW.p=p;PW.err='';PW.dir=dir||1;PW.t=Date.now();pwRender();}
+function pwListo(){return !PW.t||Date.now()-PW.t>280}
+
+function pwRender(){
+  const el=document.getElementById('ob'),p=PW.p,pasos=pwPasos(),k=pasos.indexOf(p);
+  el.className='ob ob-pw ob-pw-'+p+(el.classList.contains('kb')?' kb':'');
+  const back=document.getElementById('ob-back');
+  back.hidden=!(k>0);back.onclick=()=>{if(pwListo())pwIr(pasos[k-1],-1);};
+  const bar=document.getElementById('ob-bar');bar.hidden=!(k>=0&&pasos.length>1);
+  if(!bar.hidden){
+    bar.setAttribute('aria-valuenow',k+1);bar.setAttribute('aria-valuemax',pasos.length);bar.setAttribute('aria-valuetext','Paso '+(k+1)+' de '+pasos.length);
+    document.getElementById('ob-bar-fill').style.transform='scaleX('+((k+1)/pasos.length)+')';
+  }
+  // Arriba a la derecha: salir de la cuenta (o volver a la app, si vino desde el aviso de solo lectura).
+  const sk=document.getElementById('ob-skip');
+  sk.hidden=p==='cargando';
+  sk.textContent=PW.o.directo?'Cerrar':'Salir';
+  sk.setAttribute('aria-label',PW.o.directo?'Volver a la app':'Salir de esta cuenta');
+  sk.onclick=PW.o.directo?pwVolverApp:pwSalir;
+  document.getElementById('ob-preview').hidden=true;
+  const st=document.getElementById('ob-stage');
+  st.innerHTML=`<div class="ob-step ${PW.dir<0?'in-back':'in'}">${pwPantalla()}</div>`;st.scrollTop=0;
+  pwCta();
+  const h=st.querySelector('h1,h2');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}
+  if(p==='confirmando'&&!PW.tarde)pwEsperarPago();
+}
+
+// Lo que armó: sale del registro en curso (OB) o del perfil guardado (P).
+function pwResumen(){
+  const it=[];let nombre='',cats=[],nF=0,meta='',gasto=false,inv=false;
+  if(OB){
+    nombre=OB.nombre.trim();cats=obCatsElegidas();nF=OB.fijos.size;
+    meta=Number(OB.goal)>0?obPlata(Number(OB.goal),obGoalCur()):'';
+    gasto=!!(OB.gastoOk&&obNum(OB.gasto.monto)>0);inv=!!OB.inv;
+  }else if(P){
+    nombre=P.nombre||'';cats=(P.catsE||[]).filter(c=>!c.arch);nF=(S.fijos||[]).length;
+    meta=P.goal&&P.goal.amt>0?(P.goal.cur==='USD'?'US$\u202f':CUR.sym+'\u202f')+Math.round(P.goal.amt).toLocaleString(CUR.loc||'es-UY'):'';
+    inv=!!(P.modulos&&P.modulos.inv);
+  }
+  if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría a tu medida':' categorías a tu medida'),s:'Anotás cada gasto en dos toques.'});
+  if(nF)it.push({i:'📌',t:nF+(nF===1?' gasto fijo':' gastos fijos'),s:'Sabés de entrada cuánto se te va cada mes.'});
+  if(meta)it.push({i:'🎯',t:'Meta: ahorrar '+meta+' por mes',s:'Ves cada mes cuánto te falta.'});
+  if(gasto)it.push({i:'✅',t:'Tu primer gasto ya está anotado',s:''});
+  else if(inv)it.push({i:'📈',t:'Tus inversiones',s:'En dólares o en pesos, en el mismo lugar.'});
+  it.push({i:'📊',t:'En qué se te fue la plata',s:'Cada mes ves cuánto gastaste y cuánto te queda libre.'});
+  return{nombre,items:it};
+}
+
+function pwPantalla(){
+  const pr=Plan.precios();
+  switch(PW.p){
+  case 'cargando':return `<div class="ob-fin pw-carga"><div class="ob-listo-chanchi">${CHANCHI}</div><p class="ob-p" role="status">Un segundo…</p></div>`;
+  case 'plan':{
+    const r=pwResumen();
+    return cuGuia('¡Mirá lo que armamos!',r.nombre?'Tu app, '+r.nombre:'Tu app está lista','Lista para que sepas en qué se te va la plata.')+
+      `<ul class="pw-lista">${r.items.map(x=>`<li><span class="pw-li-i" aria-hidden="true">${x.i}</span><span class="pw-li-t"><b>${esc(x.t)}</b>${x.s?`<span>${esc(x.s)}</span>`:''}</span></li>`).join('')}</ul>`;
+  }
+  case 'tiempo':{
+    const f=Plan.fechasPrueba(Date.now(),pr.diasPrueba);
+    return cuGuia('Probala gratis, sin sorpresas.',pr.diasPrueba+' días gratis, con todo','')+`<ol class="pw-tl">
+      <li class="pw-tl-hoy"><span class="pw-tl-i" aria-hidden="true">🔓</span><span class="pw-tl-t"><b>Hoy</b><span>Tenés todo desbloqueado. No te cobramos nada.</span></span></li>
+      <li><span class="pw-tl-i" aria-hidden="true">🔔</span><span class="pw-tl-t"><b>${esc(pwFecha(f.aviso))}</b><span>Te avisamos por email que en 2 días empieza tu plan.</span></span></li>
+      <li><span class="pw-tl-i" aria-hidden="true">⭐</span><span class="pw-tl-t"><b>${esc(pwFecha(f.cobro))}</b><span>Empieza tu plan. Si cancelás antes, no pagás nada.</span></span></li>
+    </ol>`;
+  }
+  case 'planes':{
+    const con=pwConPrueba(),ah=Plan.ahorroAnual(pr),op=(id,n,precio,sub,badge)=>`<button type="button" role="radio" class="pw-op${PW.plan===id?' on':''}" aria-checked="${PW.plan===id}" data-plan="${id}" onclick="pwElegir('${id}')">
+        <span class="pw-op-n">${n}${badge?` <span class="pw-badge">${badge}</span>`:''}</span>
+        <span class="pw-op-p">${precio}</span><span class="pw-op-s">${sub}</span></button>`;
+    const ya=PW.o.directo||!con;
+    return `<div class="pw-top"><h2 class="ob-h2">${ya?'Activá tu plan':'Elegí tu plan'}</h2><p class="ob-gsub">${ya?'Volvés a anotar todo. Lo que ya tenías sigue ahí.':'Con los dos tenés la app completa.'}</p></div>
+      <div class="pw-planes" role="radiogroup" aria-label="Plan">
+        ${op('anual','Anual',pwPlata(pr.anual)+' <small>por año</small>','Sale '+pwPlata(Plan.anualPorMes(pr))+' por mes',ah?'Ahorrás '+ah+'%':'')}
+        ${op('mensual','Mensual',pwPlata(pr.mensual)+' <small>por mes</small>','Pagás mes a mes','')}
+      </div>
+      <ul class="pw-checks">
+        ${con?'<li>No te cobramos nada hoy</li><li>Te avisamos 2 días antes</li>':''}
+        <li>Cancelás en un toque, desde Más</li>
+      </ul>
+      <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta.</p>
+      ${Cuenta.modo()==='prueba'?'<p class="ob-note cu-prueba">Modo prueba: no se abre Mercado Pago ni se cobra nada. El plan se simula en este celular.</p>':''}
+      <div class="ob-err" id="pw-err" role="alert">${esc(PW.err)}</div>`;
+  }
+  case 'confirmando':
+    return PW.tarde?cuGuia('','Todavía no vemos tu pago','A veces Mercado Pago tarda unos minutos en avisarnos. Si ya pusiste tu tarjeta, no hace falta ponerla de nuevo.')
+      :cuGuia('','Estamos confirmando tu pago','Mercado Pago nos avisa en unos segundos.')+'<div class="pw-spin" role="status" aria-label="Confirmando tu pago"></div>';
+  case 'sinred':return cuGuia('','No pudimos revisar tu plan','Revisá tu conexión y probá de nuevo. Lo que anotaste sigue guardado.');
+  }
+  return '';
+}
+function pwCta(){
+  const p=PW.p,pr=Plan.precios(),pasos=pwPasos(),k=pasos.indexOf(p);
+  const cta=document.getElementById('ob-cta'),alt=document.getElementById('ob-alt'),hint=document.getElementById('ob-hint');
+  cta.hidden=false;cta.disabled=false;cta.classList.remove('off');cta.removeAttribute('aria-disabled');
+  alt.hidden=true;alt.disabled=false;alt.onclick=null;hint.textContent='';
+  if(p==='cargando'){cta.hidden=true;return;}
+  if(p==='plan'||p==='tiempo'){
+    cta.textContent='Seguir';cta.onclick=()=>{if(pwListo())pwIr(pasos[k+1]);};
+    if(p==='tiempo')hint.textContent='Cancelás en un toque, desde Más.';
+  }else if(p==='planes'){
+    const con=pwConPrueba(),monto=pwPlata(pr[PW.plan]);
+    cta.textContent=PW.enviando?(Cuenta.modo()==='prueba'?'Activando…':'Abriendo Mercado Pago…')
+      :con?'Empezar mis '+pr.diasPrueba+' días gratis':'Activar plan '+PW.plan;
+    cta.disabled=PW.enviando;cta.onclick=pwEmpezar;
+    hint.textContent=con?'Después, '+monto+' '+pwPor(PW.plan)+'.':'Se cobra hoy '+monto+' y se renueva '+(PW.plan==='anual'?'cada año':'cada mes')+'.';
+  }else if(p==='confirmando'){
+    cta.textContent=PW.tarde?'Revisar de nuevo':'Confirmando…';cta.disabled=!PW.tarde;
+    cta.onclick=()=>{PW.tarde=false;pwRender();};
+    // En el registro vuelve a los planes; desde la app, a donde estaba (por ejemplo, solo lectura).
+    alt.hidden=false;alt.textContent='No terminé el pago';
+    alt.onclick=()=>{Plan.olvidarPago();PW.tarde=false;if(PW.o.desde==='registro')pwIr('planes');else puertaPlan(PW.luego,PW.o);};
+  }else if(p==='sinred'){
+    cta.textContent='Probar de nuevo';cta.onclick=()=>puertaPlan(PW.luego,PW.o);
+  }
+}
+function pwElegir(plan){
+  if(!PW||PW.enviando)return;
+  PW.plan=plan;
+  document.querySelectorAll('.pw-op').forEach(b=>{const on=b.dataset.plan===plan;b.classList.toggle('on',on);b.setAttribute('aria-checked',on);});
+  pwCta();
+}
+function pwErr(m){PW.err=m||'';const e=document.getElementById('pw-err');if(e)e.textContent=PW.err;}
+
+// Empezar el plan. Con proyecto: el servidor arma la suscripción y se va a pagar a Mercado Pago.
+async function pwEmpezar(){
+  if(!PW||PW.enviando)return;
+  const pr=Plan.precios(),con=pwConPrueba(),mostrado={monto:pr[PW.plan],dias:con?pr.diasPrueba:0};
+  PW.enviando=true;pwErr('');pwCta();
+  const r=await Plan.empezar(PW.plan,mostrado);
+  if(!PW)return;
+  PW.enviando=false;
+  if(r.ok&&r.url){Plan.marcarPago(PW.plan);PW.enviando=true;pwCta();location.assign(r.url);return;}
+  if(r.ok||r.yaActivo){puertaPlan(PW.luego,PW.o);return;}  // vuelve a leer la fila y sigue
+  if(r.sesion){pwSinSesion();return;}
+  if(r.cambio){
+    // Se muestra lo real antes de mandar a pagar.
+    if(r.dias===0)PW.sinPrueba=true;else Plan.configurar({diasPrueba:r.dias});
+    PW.p='planes';pwRender();
+    pwErr(r.dias!==mostrado.dias?(r.dias?'La prueba gratis es de '+r.dias+' días. Revisalo y tocá de nuevo para seguir.':'Esta cuenta ya usó su prueba gratis, así que el plan empieza hoy. Revisalo y tocá de nuevo para seguir.')
+      :'El precio se actualizó: ahora es '+pwPlata(r.monto)+' '+pwPor(PW.plan)+'. Revisalo y tocá de nuevo para seguir.');
+    return;
+  }
+  pwCta();pwErr(r.msg||'No pudimos abrir el pago. Probá de nuevo en un rato.');
+}
+// Volvió de Mercado Pago: se espera a que la base diga que el plan está activo (lo escribe el aviso de Mercado Pago).
+async function pwEsperarPago(){
+  const yo=PW;
+  for(let n=0;n<PW_INTENTOS;n++){
+    await new Promise(r=>setTimeout(r,PW_CADA));
+    if(PW!==yo||PW.p!=='confirmando'||PW.tarde)return;
+    const e=await Plan.estado();
+    if(PW!==yo||PW.p!=='confirmando')return;
+    if(e.sesion){pwSinSesion();return;}
+    if(e.nivel==='completo'){puertaPlan(PW.luego,PW.o);return;}
+  }
+  if(PW===yo&&PW.p==='confirmando'){PW.tarde=true;pwRender();}
+}
+// Safari puede volver de Mercado Pago (con "atrás") a la página tal como quedó, con el botón en "Abriendo…".
+// Se vuelve a pasar por la puerta: con la marca de pago muestra "confirmando".
+window.addEventListener('pageshow',ev=>{if(ev.persisted&&PW&&PW.p!=='cargando'){PW.enviando=false;puertaPlan(PW.luego,PW.o);}});
+async function pwSalir(){
+  if(!PW)return;
+  await Cuenta.salir();
+  pwCerrar();
+  if(P&&P.onboarded)cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,modo:'entrar'});
+  else cuAbrir('bienvenida');
+}
+function pwVolverApp(){pwCerrar();document.getElementById('ob').hidden=true;document.getElementById('app').hidden=false;}
+
+// ── Solo lectura: ve y exporta sus datos, no anota nada nuevo ──
+function planSoloLectura(){return !!(PLAN_EST&&PLAN_EST.lectura)}
+// Qué le pasó al plan, en las palabras del aviso y del diálogo.
+function planMotivo(){
+  const f=PLAN_EST&&PLAN_EST.fila;
+  return !f||f.estado==='pending'?'Activá tu plan para seguir anotando.':f.estado==='paused'?'No pudimos cobrar tu plan.':'Tu plan terminó.';
+}
+function planActivar(){puertaPlan(()=>{document.getElementById('ob').hidden=true;entrarApp();},{desde:'app',directo:true});}
+function planAviso(){
+  let a=document.getElementById('plan-aviso');
+  if(!planSoloLectura()){if(a)a.remove();return;}
+  if(!a){
+    a=document.createElement('div');a.id='plan-aviso';a.className='plan-aviso';a.setAttribute('role','status');
+    const tb=document.querySelector('#app .top-bar');if(tb)tb.after(a);
+  }
+  a.innerHTML=`<span class="pa-t"><b>${esc(planMotivo())}</b> Tus datos siguen acá.</span><button type="button" class="pa-btn" onclick="planActivar()">Activar</button>`;
+}
+function planAvisoLectura(){
+  confirmar(planMotivo().replace(/\.$/,''),'Tus datos siguen acá: los ves y los exportás desde Más. Para anotar algo nuevo, activá tu plan.','Ver planes',planActivar);
+  document.getElementById('cc-ok').classList.add('neutro');
+}
+// Todo lo que crea algo nuevo: un movimiento (también "registrar" un fijo), un gasto fijo, una inversión,
+// o volver a armar la app (puede sumar fijos). Ver, editar y borrar lo que ya estaba sigue andando.
+['openAdd','openAddRec','addInv','rehacerOnboarding'].forEach(n=>{
+  const f=window[n];if(typeof f!=='function')return;
+  window[n]=function(){if(planSoloLectura()){planAvisoLectura();return;}return f.apply(this,arguments);};
+});
+
+// ── Más → Perfil y ajustes → Tu plan ──
+function planAjustesHTML(){
+  const e=PLAN_EST,f=e&&e.fila;
+  if(!Cuenta.sesion()||!e||(!f&&!e.lectura))return '';
+  const sim=Cuenta.modo()==='prueba'?' (simulado)':'',pl=f&&f.plan==='mensual'?'mensual':'anual';
+  let t,s,b='';
+  if(e.nivel==='completo'&&f&&f.estado==='authorized'){
+    t='Plan '+pl+sim;
+    s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'. Te avisamos 2 días antes.':'';
+    b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${f.proximo_cobro?'Seguís con todo hasta el '+esc(pwFecha(f.proximo_cobro))+'.':'No se te cobra más.'}</span></button>`;
+  }else if(e.nivel==='completo'&&f){
+    t='Cancelaste tu plan'+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
+  }else{
+    t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
+    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`;
+  }
+  return `<div class="conf-block"><div class="conf-lbl">Tu plan</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
+}
+function planCancelar(){
+  const f=PLAN_EST&&PLAN_EST.fila,hasta=f&&f.proximo_cobro?pwFecha(f.proximo_cobro):'';
+  confirmar('¿Cancelar tu plan?',(hasta?'Seguís con todo hasta el '+hasta+' y no se te cobra más. ':'No se te cobra más. ')+'Después ves y exportás tus datos, pero no anotás nada nuevo.','Cancelar plan',async()=>{
+    const r=await Plan.cancelar();
+    if(!r.ok){toast(r.msg);return;}
+    const e=await Plan.estado();if(e.nivel)PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
+    toast('Listo: cancelaste tu plan');planAviso();renderTabMas();
+  });
+}
+
+// ── Exportar: todos los movimientos en un archivo para Excel o Google Sheets ──
+function exportarDatos(){
+  const movs=[];
+  for(let i=0;i<localStorage.length;i++){
+    const k=localStorage.key(i);
+    if(k&&k.indexOf('findb_m_')===0){try{(JSON.parse(localStorage.getItem(k))||[]).forEach(m=>movs.push(m))}catch(e){}}
+  }
+  if(!movs.length){toast('Todavía no anotaste nada para exportar');return;}
+  movs.sort((a,b)=>String(a.fecha).localeCompare(String(b.fecha)));
+  const q=v=>{const s=String(v==null?'':v);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+  const filas=movs.map(m=>[m.fecha,m.tipo==='INGRESO'?'Ingreso':'Gasto',m.categoria,m.motivo,String(m.monto).replace('.',','),m.moneda,m.metodo,m.nota].map(q).join(';'));
+  const csv='\ufeff'+['Fecha;Tipo;Categoría;Detalle;Monto;Moneda;Método;Nota'].concat(filas).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const a=document.createElement('a');a.href=url;a.download='mis-finanzas-'+todayS()+'.csv';
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  toast(movs.length+(movs.length===1?' movimiento exportado':' movimientos exportados'));
+}
