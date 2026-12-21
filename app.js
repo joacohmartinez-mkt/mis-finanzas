@@ -1321,6 +1321,7 @@ function buildAjustes(){
     ${sw('sw-hide','Abrir con los montos ocultos','Para mirar la app en público sin que se vean tus números.',P.hideBal,'setHideDef(this.checked)')}
   </div>
   <div class="conf-block"><div class="conf-lbl">Tu app</div>
+    ${instAjustesHTML()}
     <button type="button" class="conf-line" onclick="exportarDatos()"><span class="cl-t">⬇️ Exportar mis movimientos</span><span class="cl-s">Un archivo para abrir en Excel o Google Sheets.</span></button>
     <button type="button" class="conf-line" onclick="rehacerOnboarding()"><span class="cl-t">✨ Volver a armarla</span><span class="cl-s">Repasás las preguntas del inicio con lo que ya tenés. No se borra nada.</span></button>
     <button type="button" class="conf-line danger" onclick="empezarDeCero()"><span class="cl-t">Borrar todo y empezar de cero</span><span class="cl-s">${DB.estado().activo?'Movimientos, fijos, topes, inversiones y configuración, en tu cuenta y en este celular.':'Movimientos, fijos, topes, inversiones y configuración de este dispositivo.'}</span></button>
@@ -1536,6 +1537,8 @@ function entrarApp(){
   nubeIniciar();DB.sincronizar();
   // Recorrido de Chanchi que quedó sin terminar (por ejemplo, si recargó a mitad), o pedido con ?tour=1
   if(typeof tourPendiente==='function'&&tourPendiente()){S.tab=0;setTab(0);setTimeout(tourEmpezar,450);}
+  // Cerró la app antes de responder el paso de la pantalla de inicio: se lo muestra una vez más.
+  else if(instPendiente())instOfrecer();
 }
 
 // ── CUENTA EN LA NUBE ─────────────────────────────────────────────

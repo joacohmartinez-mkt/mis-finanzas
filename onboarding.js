@@ -689,5 +689,6 @@ function tourCerrar(fin){
   if(TOUR_OBS){TOUR_OBS.disconnect();TOUR_OBS=null;}
   removeEventListener('resize',tourProgramar);cancelAnimationFrame(TOUR_RAF);
   const estaba=TOUR_I>=0;TOUR_I=-1;
-  if(fin){try{localStorage.setItem('fin_tour','1');localStorage.removeItem('fin_tour_pend')}catch(e){} if(estaba&&S.tab!==0)setTab(0);}
+  if(fin){try{localStorage.setItem('fin_tour','1');localStorage.removeItem('fin_tour_pend')}catch(e){} if(estaba&&S.tab!==0)setTab(0);
+    if(estaba)instOfrecer();}  // terminó el recorrido: ahora sí, el ícono en la pantalla de inicio
 }

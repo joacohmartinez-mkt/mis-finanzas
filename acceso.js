@@ -2,7 +2,8 @@
 // Usa el mismo contenedor que el onboarding (#ob): misma columna de celular y el mismo ajuste al teclado.
 //
 // Qué pasa al abrir la app (inicio):
-//  · Sin perfil y sin sesión ............ primera pantalla.
+//  · Sin perfil y sin sesión ............ primera pantalla. Si la abrió desde el ícono, directo a entrar: en el
+//    iPhone la app instalada arranca vacía, y "Empezar" le haría armar todo de nuevo.
 //  · Con perfil y con sesión ............ entra directo a la app.
 //  · Con perfil, sin sesión ............. pide entrar con el email de ese perfil (los datos quedan).
 //    Si ese perfil nunca tuvo cuenta (de antes de conectar Supabase), le ofrece crearla con lo que ya tiene.
@@ -16,7 +17,7 @@ let CU=null;
 function cuAbrir(p,o){
   o=o||{};
   CU={p,email:o.email||'',clave:'',verClave:false,tel:'',modo:o.modo||(perfilSinCuenta()?'crear':'entrar'),
-    error:o.error||'',errTipo:'',enviando:false,enviado:false,volver:o.volver!==false,deBorrador:!!o.deBorrador};
+    error:o.error||'',errTipo:'',enviando:false,enviado:false,volver:o.volver!==false,deBorrador:!!o.deBorrador,desdeIcono:!!o.desdeIcono};
   OB=null;
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
@@ -118,8 +119,9 @@ function cuPantalla(){
   // Entrar, o crear la cuenta para una app que ya está armada en este celular.
   case 'email':{
     const crear=CU.modo==='crear';
-    return cuGuia('',crear?'Creá tu cuenta':'Entrá a tu cuenta',
-        crear?'Así lo que ya anotaste queda guardado y lo ves desde cualquier celular.':'Con el email y la contraseña de tu cuenta.')+`<div class="ob-campos">
+    const icono=CU.desdeIcono&&!crear;
+    return cuGuia(icono?'¡Ya estoy en tu pantalla de inicio!':'',crear?'Creá tu cuenta':'Entrá a tu cuenta',
+        icono?'Es una sola vez. Lo que anotaste ya está ahí.':crear?'Así lo que ya anotaste queda guardado y lo ves desde cualquier celular.':'Con el email y la contraseña de tu cuenta.')+`<div class="ob-campos">
       ${cuEmailCampo('username',"document.getElementById('"+(pideTel()?'cu-tel':'cu-clave')+"').focus()")}
       ${pideTel()?cuTelCampo():''}
       ${claveCampoHTML('cu-clave',CU.clave,CU.verClave,crear?'new-password':'current-password','cuClave(this.value)','','cuEntrar()')}
@@ -318,6 +320,7 @@ async function accesoInicio(){
   const b=obBorradorLeer();
   if(b){abrirOnboarding({borrador:b});return;}
   if(ses){if(await cuBajarDeLaNube(ses))return;cuAbrir('nuevo');return;}
+  if(Instalar.instalada()){cuAbrir('email',{modo:'entrar',desdeIcono:true});return;}
   cuAbrir('bienvenida');
 }
 // Entró en un celular sin la app armada: si la cuenta ya la tiene guardada (de otro celular), la baja.
@@ -331,6 +334,7 @@ async function cuBajarDeLaNube(s){
   try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}
   obBorradorBorrar();
   OB=null;
+  instPedirDespues();  // navegador nuevo (otro celular, o salió de Instagram): se le ofrece el ícono al entrar
   entrarConPlan();return true;
 }
 // Más → Tu cuenta → Cerrar sesión. Los datos quedan en este celular (y en la cuenta, si hay proyecto).

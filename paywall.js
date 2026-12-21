@@ -240,6 +240,10 @@ async function pwEsperarPago(){
 // Safari puede volver de Mercado Pago (con "atrás") a la página tal como quedó, con el botón en "Abriendo…".
 // Se vuelve a pasar por la puerta: con la marca de pago muestra "confirmando".
 window.addEventListener('pageshow',ev=>{if(ev.persisted&&PW&&PW.p!=='cargando'){PW.enviando=false;puertaPlan(PW.luego,PW.o);}});
+// Abierta desde el ícono, Mercado Pago se abre encima de la app y esta página no se recarga: al volver, se revisa.
+function pwVolvioAlIcono(){if(document.visibilityState==='visible'&&Instalar.instalada()&&PW&&PW.p==='planes'&&PW.enviando&&Plan.pagoPendiente()){PW.enviando=false;puertaPlan(PW.luego,PW.o);}}
+document.addEventListener('visibilitychange',pwVolvioAlIcono);
+window.addEventListener('focus',pwVolvioAlIcono);
 async function pwSalir(){
   if(!PW)return;
   await Cuenta.salir();
