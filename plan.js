@@ -33,6 +33,15 @@ const Plan=(function(){
   function fechasPrueba(hoy,dias){return{aviso:new Date(hoy+Math.max(0,dias-2)*DIA),cobro:new Date(hoy+dias*DIA)}}
   const conPrueba=(fila,p)=>(p.diasPrueba||0)>0&&!(fila&&fila.prueba_usada);
 
+  // Canceló y le quedan días (de prueba o pagos): si reactiva, el primer cobro es cuando terminan. null = se cobra hoy.
+  // Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → primerCobro).
+  function primerCobro(fila,ahora){
+    if(!fila||!fila.acceso_hasta||(fila.estado!=='cancelled'&&fila.estado!=='pending'))return null;
+    const hasta=new Date(fila.acceso_hasta).getTime();
+    return hasta-(ahora===undefined?reloj():ahora)>36e5?new Date(hasta).toISOString():null;
+  }
+  const mismaFecha=(a,b)=>!a||!b?!a&&!b:Math.abs(new Date(a)-new Date(b))<36e5;
+
   // ── Guardado local ──
   const leerJSON=k=>{try{return JSON.parse(store.getItem(k)||'null')}catch(e){return null}};
   const guardarJSON=(k,v)=>{try{store.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -70,28 +79,33 @@ const Plan=(function(){
   function olvidarPago(){try{store.removeItem(PEND)}catch(e){}}
 
   // Empezar el plan. Real: el servidor crea la suscripción y devuelve el link de Mercado Pago.
-  // mostrado = {monto, dias}: lo que vio la persona. Si el servidor dice otro precio u otros días de prueba,
-  // no se abre el pago y se devuelve lo real para mostrarlo.
-  async function empezar(plan,mostrado){
+  // mostrado = {monto, dias, desde}: lo que vio la persona (desde = fecha del primer cobro si reactiva con días a favor).
+  // Si el servidor dice otro precio, otros días de prueba u otra fecha, no se abre el pago y se devuelve lo real.
+  // emailPago: el de su Mercado Pago, si no es el de la cuenta.
+  async function empezar(plan,mostrado,emailPago){
     if(plan!=='mensual'&&plan!=='anual')return{ok:false,error:'plan'};
     if(Cuenta.modo()==='prueba'){
-      const ant=filaSimulada(),prueba=conPrueba(ant,precios),hoy=reloj();
-      const hasta=new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
+      const ant=filaSimulada(),desde=primerCobro(ant),prueba=conPrueba(ant,precios),hoy=reloj();
+      const hasta=desde||new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
       guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:hasta,prueba_usada:true});
       return{ok:true,simulado:true};
     }
-    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:{plan}});
+    const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:emailPago?{plan,email_pago:emailPago}:{plan}});
     if(!r.ok){
       if(r.status===409)return{ok:false,yaActivo:true};
       if(r.status===401)return{ok:false,sesion:true};
+      // Mercado Pago no acepta ese email: probar de nuevo con el mismo no sirve, se le pide el de su Mercado Pago.
+      const motivo=r.status===422&&r.data&&r.data.motivo;
+      if(motivo)return{ok:false,motivo,msg:motivo==='otro_pais'?'Mercado Pago tiene ese email en otro país. Poné el de tu Mercado Pago de Uruguay.'
+        :'Estamos en etapa de prueba: solo puede pagar la cuenta compradora de prueba. Poné su email.'};
       return{ok:false,red:r.status===0,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos abrir el pago. Probá de nuevo en un rato.'};
     }
     const d=r.data||{};
     if(!d.init_point)return{ok:false,msg:'No pudimos abrir el pago. Probá de nuevo en un rato.'};
-    const monto=Number(d.monto),dias=Number(d.dias_prueba)||0;
-    if(mostrado&&d.monto!=null&&(monto!==Number(mostrado.monto)||dias!==(Number(mostrado.dias)||0))){
+    const monto=Number(d.monto),dias=Number(d.dias_prueba)||0,desde=d.primer_cobro||null;
+    if(mostrado&&d.monto!=null&&(monto!==Number(mostrado.monto)||dias!==(Number(mostrado.dias)||0)||!mismaFecha(desde,mostrado.desde))){
       precios[plan]=monto;
-      return{ok:false,cambio:true,monto,dias};
+      return{ok:false,cambio:true,monto,dias,desde};
     }
     return{ok:true,url:d.init_point};
   }
@@ -105,7 +119,7 @@ const Plan=(function(){
     return{ok:true,acceso_hasta:r.data&&r.data.acceso_hasta||null};
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,leer,estado,empezar,cancelar,
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,leer,estado,empezar,cancelar,
     marcarPago,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();

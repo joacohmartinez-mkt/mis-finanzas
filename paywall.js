@@ -18,7 +18,8 @@ const PW_CADA=3000,PW_INTENTOS=10;  // al volver de Mercado Pago: revisa cada 3 
 
 Plan.configurar(window.FIN_PLANES);
 // Mercado Pago vuelve con ?pago=vuelta: se saca de la dirección (no prueba nada; lo que vale es la base).
-if(/[?&]pago=/.test(location.search))try{history.replaceState(null,'',location.pathname)}catch(e){}
+const PW_VOLVIO=/[?&]pago=/.test(location.search);
+if(PW_VOLVIO)try{history.replaceState(null,'',location.pathname)}catch(e){}
 
 function pwPlata(n){return '$U\u202f'+String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.')}
 function pwFecha(t){return new Date(t).toLocaleDateString('es-UY',{day:'numeric',month:'long'})}
@@ -38,15 +39,18 @@ async function puertaPlan(luego,o){
   if(puertaPlan.tok!==tok)return;
   if(e.sesion){pwSinSesion();return;}
   if(e.nivel===null){pwAbrir('sinred',luego,o);return;}
+  const activo=!!(e.fila&&e.fila.estado==='authorized');
   // Volvió de pagar y la base todavía no lo muestra: se espera ahí, también si estaba en solo lectura.
-  if(e.nivel!=='completo'&&Plan.pagoPendiente()){o.fila=e.fila;pwAbrir('confirmando',luego,o);return;}
-  if(e.nivel==='completo'||(o.desde==='app'&&!o.directo&&P&&P.onboarded)){
+  // Quien reactiva con días a favor ya tiene acceso: se espera solo si viene de Mercado Pago, no si abre la app más tarde.
+  if(!activo&&Plan.pagoPendiente()&&(e.nivel!=='completo'||o.directo||PW_VOLVIO)){o.fila=e.fila;pwAbrir('confirmando',luego,o);return;}
+  // Con "Reactivar plan" (directo) se muestran los planes aunque le queden días.
+  if((e.nivel==='completo'&&(activo||!o.directo))||(o.desde==='app'&&!o.directo&&P&&P.onboarded)){
     PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
     if(e.nivel==='completo')Plan.olvidarPago();
     pwCerrar();luego();planAviso();return;
   }
   o.fila=e.fila;
-  pwAbrir(o.directo?(Plan.conPrueba(e.fila,Plan.precios())?'tiempo':'planes'):'plan',luego,o);
+  pwAbrir(o.directo?(!Plan.primerCobro(e.fila)&&Plan.conPrueba(e.fila,Plan.precios())?'tiempo':'planes'):'plan',luego,o);
 }
 // Entrar a la app desde el inicio o después de entrar a la cuenta.
 function entrarConPlan(){
@@ -64,7 +68,8 @@ async function pwSinSesion(){
 function pwAbrir(p,luego,o){
   CU=null;
   const ant=PW;
-  PW={p,luego,o:o||{},fila:o&&o.fila||null,plan:ant&&ant.plan||'anual',enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
+  const fila=o&&o.fila||null,sigue=Plan.primerCobro(fila)&&fila.plan;  // reactiva: arranca en el plan que tenía
+  PW={p,luego,o:o||{},fila,plan:ant&&ant.plan||sigue||'anual',desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
   if(typeof tourCerrar==='function')tourCerrar();
@@ -75,7 +80,9 @@ function pwCerrar(){
   PW=null;
   const sk=document.getElementById('ob-skip');sk.textContent='Saltar';sk.onclick=()=>obSaltar();sk.removeAttribute('aria-label');
 }
-function pwConPrueba(){return !PW.sinPrueba&&Plan.conPrueba(PW.fila,Plan.precios())}
+// Reactiva con días a favor: fecha del primer cobro (la del servidor si ya la dijo). null = se cobra hoy.
+function pwDesde(){return PW.desde!==undefined?PW.desde:Plan.primerCobro(PW.fila)}
+function pwConPrueba(){return !PW.sinPrueba&&!pwDesde()&&Plan.conPrueba(PW.fila,Plan.precios())}
 function pwPasos(){
   if(PW.o.directo)return pwConPrueba()?['tiempo','planes']:['planes'];
   return pwConPrueba()?['plan','tiempo','planes']:['plan','planes'];
@@ -149,18 +156,20 @@ function pwPantalla(){
     const con=pwConPrueba(),ah=Plan.ahorroAnual(pr),op=(id,n,precio,sub,badge)=>`<button type="button" role="radio" class="pw-op${PW.plan===id?' on':''}" aria-checked="${PW.plan===id}" data-plan="${id}" onclick="pwElegir('${id}')">
         <span class="pw-op-n">${n}${badge?` <span class="pw-badge">${badge}</span>`:''}</span>
         <span class="pw-op-p">${precio}</span><span class="pw-op-s">${sub}</span></button>`;
-    const ya=PW.o.directo||!con;
-    return `<div class="pw-top"><h2 class="ob-h2">${ya?'Activá tu plan':'Elegí tu plan'}</h2><p class="ob-gsub">${ya?'Volvés a anotar todo. Lo que ya tenías sigue ahí.':'Con los dos tenés la app completa.'}</p></div>
+    const ya=PW.o.directo||!con,desde=pwDesde();
+    return `<div class="pw-top"><h2 class="ob-h2">${desde?'Reactivá tu plan':ya?'Activá tu plan':'Elegí tu plan'}</h2><p class="ob-gsub">${desde?'Seguís con todo, sin cortes, cuando terminen los días que ya tenés.':ya?'Volvés a anotar todo. Lo que ya tenías sigue ahí.':'Con los dos tenés la app completa.'}</p></div>
       <div class="pw-planes" role="radiogroup" aria-label="Plan">
         ${op('anual','Anual',pwPlata(pr.anual)+' <small>por año</small>','Sale '+pwPlata(Plan.anualPorMes(pr))+' por mes',ah?'Ahorrás '+ah+'%':'')}
         ${op('mensual','Mensual',pwPlata(pr.mensual)+' <small>por mes</small>','Pagás mes a mes','')}
       </div>
       <ul class="pw-checks">
-        ${con?'<li>No te cobramos nada hoy</li><li>Te avisamos 2 días antes</li>':''}
+        ${con?'<li>No te cobramos nada hoy</li><li>Te avisamos 2 días antes</li>':desde?'<li>No te cobramos nada hoy</li><li>Tu primer cobro es el '+esc(pwFecha(desde))+'</li>':''}
         <li>Cancelás en un toque, desde Más</li>
       </ul>
       <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta.</p>
       ${Cuenta.modo()==='prueba'?'<p class="ob-note cu-prueba">Modo prueba: no se abre Mercado Pago ni se cobra nada. El plan se simula en este celular.</p>':''}
+      ${PW.emailPago===undefined?'':`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
+      <input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}">`}
       <div class="ob-err" id="pw-err" role="alert">${esc(PW.err)}</div>`;
   }
   case 'confirmando':
@@ -180,11 +189,12 @@ function pwCta(){
     cta.textContent='Seguir';cta.onclick=()=>{if(pwListo())pwIr(pasos[k+1]);};
     if(p==='tiempo')hint.textContent='Cancelás en un toque, desde Más.';
   }else if(p==='planes'){
-    const con=pwConPrueba(),monto=pwPlata(pr[PW.plan]);
+    const con=pwConPrueba(),desde=pwDesde(),monto=pwPlata(pr[PW.plan]);
     cta.textContent=PW.enviando?(Cuenta.modo()==='prueba'?'Activando…':'Abriendo Mercado Pago…')
-      :con?'Empezar mis '+pr.diasPrueba+' días gratis':'Activar plan '+PW.plan;
+      :con?'Empezar mis '+pr.diasPrueba+' días gratis':(desde?'Reactivar plan ':'Activar plan ')+PW.plan;
     cta.disabled=PW.enviando;cta.onclick=pwEmpezar;
-    hint.textContent=con?'Después, '+monto+' '+pwPor(PW.plan)+'.':'Se cobra hoy '+monto+' y se renueva '+(PW.plan==='anual'?'cada año':'cada mes')+'.';
+    hint.textContent=con?'Después, '+monto+' '+pwPor(PW.plan)+'.':desde?monto+' el '+pwFecha(desde)+' y después '+(PW.plan==='anual'?'cada año.':'cada mes.')
+      :'Se cobra hoy '+monto+' y se renueva '+(PW.plan==='anual'?'cada año':'cada mes')+'.';
   }else if(p==='confirmando'){
     cta.textContent=PW.tarde?'Revisar de nuevo':'Confirmando…';cta.disabled=!PW.tarde;
     cta.onclick=()=>{PW.tarde=false;pwRender();};
@@ -206,19 +216,30 @@ function pwErr(m){PW.err=m||'';const e=document.getElementById('pw-err');if(e)e.
 // Empezar el plan. Con proyecto: el servidor arma la suscripción y se va a pagar a Mercado Pago.
 async function pwEmpezar(){
   if(!PW||PW.enviando)return;
-  const pr=Plan.precios(),con=pwConPrueba(),mostrado={monto:pr[PW.plan],dias:con?pr.diasPrueba:0};
+  const pr=Plan.precios(),con=pwConPrueba(),mostrado={monto:pr[PW.plan],dias:con?pr.diasPrueba:0,desde:pwDesde()};
+  if(PW.emailPago!==undefined&&!emailOk(PW.emailPago)){pwErr(PW.emailPago?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí el email de tu Mercado Pago.');document.getElementById('pw-email').focus();return;}
   PW.enviando=true;pwErr('');pwCta();
-  const r=await Plan.empezar(PW.plan,mostrado);
+  const r=await Plan.empezar(PW.plan,mostrado,PW.emailPago);
   if(!PW)return;
   PW.enviando=false;
   if(r.ok&&r.url){Plan.marcarPago(PW.plan);PW.enviando=true;pwCta();location.assign(r.url);return;}
   if(r.ok||r.yaActivo){puertaPlan(PW.luego,PW.o);return;}  // vuelve a leer la fila y sigue
   if(r.sesion){pwSinSesion();return;}
+  if(r.motivo){
+    // Se abre el campo para el email de su Mercado Pago, con el motivo debajo.
+    PW.err=r.msg;
+    if(PW.emailPago===undefined){PW.emailPago='';PW.dir=1;pwRender();}
+    pwCta();pwErr(r.msg);
+    const i=document.getElementById('pw-email');i.scrollIntoView({block:'center'});i.focus({preventScroll:true});return;
+  }
   if(r.cambio){
     // Se muestra lo real antes de mandar a pagar.
     if(r.dias===0)PW.sinPrueba=true;else Plan.configurar({diasPrueba:r.dias});
+    const otraFecha=(r.desde||'')!==(mostrado.desde||'')&&!(r.desde&&mostrado.desde&&pwFecha(r.desde)===pwFecha(mostrado.desde));
+    PW.desde=r.desde||null;
     PW.p='planes';pwRender();
-    pwErr(r.dias!==mostrado.dias?(r.dias?'La prueba gratis es de '+r.dias+' días. Revisalo y tocá de nuevo para seguir.':'Esta cuenta ya usó su prueba gratis, así que el plan empieza hoy. Revisalo y tocá de nuevo para seguir.')
+    pwErr(otraFecha?(r.desde?'Tu primer cobro es el '+pwFecha(r.desde)+'. Revisalo y tocá de nuevo para seguir.':'El plan se cobra hoy, no el '+pwFecha(mostrado.desde)+'. Revisalo y tocá de nuevo para seguir.')
+      :r.dias!==mostrado.dias?(r.dias?'La prueba gratis es de '+r.dias+' días. Revisalo y tocá de nuevo para seguir.':'Esta cuenta ya usó su prueba gratis, así que el plan empieza hoy. Revisalo y tocá de nuevo para seguir.')
       :'El precio se actualizó: ahora es '+pwPlata(r.monto)+' '+pwPor(PW.plan)+'. Revisalo y tocá de nuevo para seguir.');
     return;
   }
@@ -233,7 +254,7 @@ async function pwEsperarPago(){
     const e=await Plan.estado();
     if(PW!==yo||PW.p!=='confirmando')return;
     if(e.sesion){pwSinSesion();return;}
-    if(e.nivel==='completo'){puertaPlan(PW.luego,PW.o);return;}
+    if(e.fila&&e.fila.estado==='authorized'){puertaPlan(PW.luego,PW.o);return;}
   }
   if(PW===yo&&PW.p==='confirmando'){PW.tarde=true;pwRender();}
 }
@@ -293,6 +314,8 @@ function planAjustesHTML(){
     b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${f.proximo_cobro?'Seguís con todo hasta el '+esc(pwFecha(f.proximo_cobro))+'.':'No se te cobra más.'}</span></button>`;
   }else if(e.nivel==='completo'&&f){
     t='Cancelaste tu plan'+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
+    const desde=Plan.primerCobro(f);
+    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Reactivar plan</span><span class="cl-s">${desde?'Hoy no pagás nada: el primer cobro es el '+esc(pwFecha(desde))+'.':'Desde '+esc(pwPlata(Plan.precios().mensual))+' por mes.'}</span></button>`;
   }else{
     t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
     b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`;

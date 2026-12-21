@@ -83,7 +83,7 @@ const Cuenta=(function(){
     }catch(e){return{ok:false,status:0,error:errorDe(0,null)}}
     finally{clearTimeout(t)}
     let j=null;try{j=await r.json()}catch(e){}
-    if(!r.ok)return{ok:false,status:r.status,error:errorDe(r.status,j)};
+    if(!r.ok)return{ok:false,status:r.status,data:j,error:errorDe(r.status,j)};
     return{ok:true,data:j};
   }
   function sesionPrueba(email){
