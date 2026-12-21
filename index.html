@@ -2,6 +2,15 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
+<script id="mudanza">
+// La app se mudó a chanchi.pages.dev (21/12/2026): el link viejo de GitHub Pages lleva al nuevo. Si en este
+// navegador queda algo sin subir a la cuenta, se abre acá para que se suba, y pasa la próxima vez.
+(function(){
+  if(location.hostname!=='joacohmartinez-mkt.github.io')return;
+  try{if(Object.keys(JSON.parse(localStorage.getItem('findb_cola')||'{}')).length)return}catch(e){}
+  location.replace('https://chanchi.pages.dev/'+location.search+location.hash);
+})();
+</script>
 <meta name="robots" content="noindex"><!-- en etapa de prueba: que los buscadores no la muestren -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
