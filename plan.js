@@ -34,11 +34,12 @@ const Plan=(function(){
   const conPrueba=(fila,p)=>(p.diasPrueba||0)>0&&!(fila&&fila.prueba_usada);
 
   // Canceló y le quedan días (de prueba o pagos): si reactiva, el primer cobro es cuando terminan. null = se cobra hoy.
+  // Días enteros desde ahora, para arriba: así los cuenta Mercado Pago, y nunca cobra antes de que terminen.
   // Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → primerCobro).
   function primerCobro(fila,ahora){
     if(!fila||!fila.acceso_hasta||(fila.estado!=='cancelled'&&fila.estado!=='pending'))return null;
-    const hasta=new Date(fila.acceso_hasta).getTime();
-    return hasta-(ahora===undefined?reloj():ahora)>36e5?new Date(hasta).toISOString():null;
+    const hoy=Number(ahora===undefined?reloj():ahora),falta=new Date(fila.acceso_hasta).getTime()-hoy;
+    return falta>36e5?new Date(hoy+Math.ceil(falta/DIA)*DIA).toISOString():null;
   }
   // Canceló y le queda una semana o menos: hasta cuándo tiene todo, para avisarle arriba. null = no se avisa.
   function terminaPronto(fila,ahora){
@@ -46,7 +47,7 @@ const Plan=(function(){
     const falta=new Date(fila.acceso_hasta).getTime()-(ahora===undefined?reloj():ahora);
     return falta>0&&falta<=7*DIA?fila.acceso_hasta:null;
   }
-  const mismaFecha=(a,b)=>!a||!b?!a&&!b:Math.abs(new Date(a)-new Date(b))<36e5;
+  const mismaFecha=(a,b)=>!a||!b?!a&&!b:new Date(a).toDateString()===new Date(b).toDateString();  // el día que se le mostró
 
   // ── Guardado local ──
   const leerJSON=k=>{try{return JSON.parse(store.getItem(k)||'null')}catch(e){return null}};
@@ -93,7 +94,7 @@ const Plan=(function(){
     if(Cuenta.modo()==='prueba'){
       const ant=filaSimulada(),desde=primerCobro(ant),prueba=conPrueba(ant,precios),hoy=reloj();
       const hasta=desde||new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
-      guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:hasta,prueba_usada:true});
+      guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:desde?ant.acceso_hasta:hasta,prueba_usada:true});
       return{ok:true,simulado:true};
     }
     const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:emailPago?{plan,email_pago:emailPago}:{plan}});

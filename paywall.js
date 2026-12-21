@@ -307,6 +307,8 @@ function planAvisoLectura(){
 });
 
 // ── Más → Perfil y ajustes → Tu plan ──
+// Si cancela, hasta cuándo sigue con todo: los días que ya tiene, no el próximo cobro (puede ser unas horas después).
+function planHasta(f){const t=f&&(f.acceso_hasta||f.proximo_cobro);return t&&new Date(t)>new Date()?pwFecha(t):'';}
 function planAjustesHTML(){
   const e=PLAN_EST,f=e&&e.fila;
   if(!Cuenta.sesion()||!e||(!f&&!e.lectura))return '';
@@ -315,7 +317,7 @@ function planAjustesHTML(){
   if(e.nivel==='completo'&&f&&f.estado==='authorized'){
     t='Plan '+pl+sim;
     s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'. Te avisamos 2 días antes.':'';
-    b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${f.proximo_cobro?'Seguís con todo hasta el '+esc(pwFecha(f.proximo_cobro))+'.':'No se te cobra más.'}</span></button>`;
+    b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${planHasta(f)?'Seguís con todo hasta el '+esc(planHasta(f))+'.':'No se te cobra más.'}</span></button>`;
   }else if(e.nivel==='completo'&&f){
     t='Cancelaste tu plan'+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
     const desde=Plan.primerCobro(f);
@@ -327,7 +329,7 @@ function planAjustesHTML(){
   return `<div class="conf-block"><div class="conf-lbl">Tu plan</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
 }
 function planCancelar(){
-  const f=PLAN_EST&&PLAN_EST.fila,hasta=f&&f.proximo_cobro?pwFecha(f.proximo_cobro):'';
+  const f=PLAN_EST&&PLAN_EST.fila,hasta=planHasta(f);
   confirmar('¿Cancelar tu plan?',(hasta?'Seguís con todo hasta el '+hasta+' y no se te cobra más. ':'No se te cobra más. ')+'Después ves y exportás tus datos, pero no anotás nada nuevo.','Cancelar plan',async()=>{
     const r=await Plan.cancelar();
     if(!r.ok){toast(r.msg);return;}
