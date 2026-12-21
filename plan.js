@@ -40,6 +40,12 @@ const Plan=(function(){
     const hasta=new Date(fila.acceso_hasta).getTime();
     return hasta-(ahora===undefined?reloj():ahora)>36e5?new Date(hasta).toISOString():null;
   }
+  // Canceló y le queda una semana o menos: hasta cuándo tiene todo, para avisarle arriba. null = no se avisa.
+  function terminaPronto(fila,ahora){
+    if(!fila||!fila.acceso_hasta||(fila.estado!=='cancelled'&&fila.estado!=='pending'))return null;
+    const falta=new Date(fila.acceso_hasta).getTime()-(ahora===undefined?reloj():ahora);
+    return falta>0&&falta<=7*DIA?fila.acceso_hasta:null;
+  }
   const mismaFecha=(a,b)=>!a||!b?!a&&!b:Math.abs(new Date(a)-new Date(b))<36e5;
 
   // ── Guardado local ──
@@ -119,7 +125,7 @@ const Plan=(function(){
     return{ok:true,acceso_hasta:r.data&&r.data.acceso_hasta||null};
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,leer,estado,empezar,cancelar,
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,
     marcarPago,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();

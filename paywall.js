@@ -275,6 +275,7 @@ async function pwSalir(){
 function pwVolverApp(){pwCerrar();document.getElementById('ob').hidden=true;document.getElementById('app').hidden=false;}
 
 // ── Solo lectura: ve y exporta sus datos, no anota nada nuevo ──
+// El mismo aviso de arriba también sale si canceló y le queda una semana o menos: ahí ofrece reactivar.
 function planSoloLectura(){return !!(PLAN_EST&&PLAN_EST.lectura)}
 // Qué le pasó al plan, en las palabras del aviso y del diálogo.
 function planMotivo(){
@@ -284,12 +285,15 @@ function planMotivo(){
 function planActivar(){puertaPlan(()=>{document.getElementById('ob').hidden=true;entrarApp();},{desde:'app',directo:true});}
 function planAviso(){
   let a=document.getElementById('plan-aviso');
-  if(!planSoloLectura()){if(a)a.remove();return;}
+  const lectura=planSoloLectura(),hasta=!lectura&&PLAN_EST?Plan.terminaPronto(PLAN_EST.fila):null;
+  if(!lectura&&!hasta){if(a)a.remove();return;}
   if(!a){
     a=document.createElement('div');a.id='plan-aviso';a.className='plan-aviso';a.setAttribute('role','status');
     const tb=document.querySelector('#app .top-bar');if(tb)tb.after(a);
   }
-  a.innerHTML=`<span class="pa-t"><b>${esc(planMotivo())}</b> Tus datos siguen acá.</span><button type="button" class="pa-btn" onclick="planActivar()">Activar</button>`;
+  a.innerHTML=hasta
+    ?`<span class="pa-t"><b>Cancelaste tu plan.</b> Tenés todo hasta el ${esc(pwFecha(hasta))}.</span><button type="button" class="pa-btn" onclick="planActivar()">Reactivar</button>`
+    :`<span class="pa-t"><b>${esc(planMotivo())}</b> Tus datos siguen acá.</span><button type="button" class="pa-btn" onclick="planActivar()">Activar</button>`;
 }
 function planAvisoLectura(){
   confirmar(planMotivo().replace(/\.$/,''),'Tus datos siguen acá: los ves y los exportás desde Más. Para anotar algo nuevo, activá tu plan.','Ver planes',planActivar);
