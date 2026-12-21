@@ -30,8 +30,8 @@ const Plan=(function(){
   // Cuánto se ahorra con el anual frente a 12 meses del mensual (en %, redondeado para abajo).
   function ahorroAnual(p){const m=(p.mensual||0)*12;return m>0&&p.anual<m?Math.floor((1-p.anual/m)*100):0}
   const anualPorMes=p=>Math.round((p.anual||0)/12);
-  // Línea de tiempo de la prueba: aviso 2 días antes del cobro.
-  function fechasPrueba(hoy,dias){return{aviso:new Date(hoy+Math.max(0,dias-2)*DIA),cobro:new Date(hoy+dias*DIA)}}
+  // Línea de tiempo de la prueba: cuándo es el primer cobro.
+  function fechasPrueba(hoy,dias){return{cobro:new Date(hoy+dias*DIA)}}
   const conPrueba=(fila,p)=>(p.diasPrueba||0)>0&&!(fila&&fila.prueba_usada);
 
   // Canceló y le quedan días (de prueba o pagos): si reactiva, el primer cobro es cuando terminan. null = se cobra hoy.

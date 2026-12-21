@@ -159,7 +159,7 @@ function pwPantalla(){
     const f=Plan.fechasPrueba(Date.now(),pr.diasPrueba);
     return cuGuia('Probala gratis, sin sorpresas.',pr.diasPrueba+' días gratis, con todo','')+`<ol class="pw-tl">
       <li class="pw-tl-hoy"><span class="pw-tl-i" aria-hidden="true">🔓</span><span class="pw-tl-t"><b>Hoy</b><span>Tenés todo desbloqueado. No te cobramos nada.</span></span></li>
-      <li><span class="pw-tl-i" aria-hidden="true">🔔</span><span class="pw-tl-t"><b>${esc(pwFecha(f.aviso))}</b><span>Te avisamos por email que en 2 días empieza tu plan.</span></span></li>
+      <li><span class="pw-tl-i" aria-hidden="true">✏️</span><span class="pw-tl-t"><b>Estos ${pr.diasPrueba} días</b><span>Anotás tus gastos y ves si te sirve.</span></span></li>
       <li><span class="pw-tl-i" aria-hidden="true">⭐</span><span class="pw-tl-t"><b>${esc(pwFecha(f.cobro))}</b><span>Empieza tu plan. Si cancelás antes, no pagás nada.</span></span></li>
     </ol>`;
   }
@@ -174,7 +174,7 @@ function pwPantalla(){
         ${op('mensual','Mensual',pwPlata(pr.mensual)+' <small>por mes</small>','Pagás mes a mes','')}
       </div>
       <ul class="pw-checks">
-        ${con?'<li>No te cobramos nada hoy</li><li>Te avisamos 2 días antes</li>':desde?'<li>No te cobramos nada hoy</li><li>Tu primer cobro es el '+esc(pwFecha(desde))+'</li>':''}
+        ${con||desde?'<li>No te cobramos nada hoy</li><li>Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro))+'</li>':''}
         <li>Cancelás en un toque, desde Más</li>
       </ul>
       <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta.</p>
@@ -336,7 +336,7 @@ function planAjustesHTML(){
   let t,s,b='';
   if(e.nivel==='completo'&&f&&f.estado==='authorized'){
     t='Plan '+pl+sim;
-    s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'. Te avisamos 2 días antes.':'';
+    s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'.':'';
     b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${planHasta(f)?'Seguís con todo hasta el '+esc(planHasta(f))+'.':'No se te cobra más.'}</span></button>`;
   }else if(e.nivel==='completo'&&f){
     t=(f.estado==='paused'?'Tu plan está en pausa':'Cancelaste tu plan')+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
