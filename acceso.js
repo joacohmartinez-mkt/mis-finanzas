@@ -189,7 +189,7 @@ async function cuEntrar(){
   if(!CU||CU.enviando||!cuListo())return;
   const crear=CU.modo==='crear';
   if(!emailOk(CU.email)){campoErr('cu-email',CU.email?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí tu email.');document.getElementById('cu-email').focus();return;}
-  if(pideTel()&&!telNorm(CU.tel,P.pais)){campoErr('cu-tel',CU.tel.trim()?'Revisá el número: escribilo como lo marcás, por ejemplo 099 123 456':'Falta tu celular.');document.getElementById('cu-tel').focus();return;}
+  if(pideTel()&&!telNorm(CU.tel,P.pais)){campoErr('cu-tel',telFalta(CU.tel,P.pais));document.getElementById('cu-tel').focus();return;}
   const falta=crear?Cuenta.claveFalta(CU.clave):CU.clave?'':'Escribí tu contraseña.';
   if(falta){campoErr('cu-clave',falta);document.getElementById('cu-clave').focus();return;}
   CU.enviando=true;cuCta();

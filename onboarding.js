@@ -231,9 +231,8 @@ function obErr(c,mostrar){
   let msg='';
   if(mostrar){
     if(c==='email'&&OB.email&&!emailOk(OB.email))msg='Revisá el email: tiene que ser como nombre@gmail.com';
-    if(c==='tel'&&OB.tel.trim()&&!telNorm(OB.tel,OB.pais))msg='Revisá el número: escribilo como lo marcás, por ejemplo 099 123 456';
+    if(c==='tel'&&(OB.tel.trim()||mostrar==='todo'))msg=telFalta(OB.tel,OB.pais);
     if(c==='email'&&!OB.email&&mostrar==='todo')msg='Falta tu email.';
-    if(c==='tel'&&!OB.tel.trim()&&mostrar==='todo')msg='Falta tu celular.';
     if(c==='clave'&&(OB.clave||mostrar==='todo'))msg=Cuenta.claveFalta(OB.clave);
   }
   e.textContent=msg;if(i)i.setAttribute('aria-invalid',msg?'true':'false');

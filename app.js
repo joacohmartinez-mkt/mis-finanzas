@@ -1312,7 +1312,7 @@ function buildAjustes(){
   <div class="conf-block"><div class="conf-lbl">Tu cuenta</div>
     ${Cuenta.sesion()?`<div class="conf-sub">Email</div><div class="conf-ro">${esc(Cuenta.sesion().user.email)}</div><div class="conf-note">Es con el que entrás a la app.</div>${DB.estado().activo?`<div class="conf-note sync-estado" id="sync-estado" aria-live="polite">${esc(syncTexto())}</div>`:''}`
     :`<label class="conf-sub" for="c-email">Email</label><input class="conf-inp" id="c-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nombre@gmail.com" value="${esc(P.contacto&&P.contacto.email||'')}">`}
-    <label class="conf-sub" for="c-tel">Celular</label><div class="conf-row-i" style="margin-top:0"><input class="conf-inp-s" id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="099 123 456" value="${esc(P.contacto&&P.contacto.tel||'')}"><button type="button" class="conf-btn" onclick="saveContacto()">OK</button></div>
+    <label class="conf-sub" for="c-tel">Celular</label><div class="conf-row-i" style="margin-top:0"><input class="conf-inp-s" id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="099 123 456" value="${esc(P.contacto&&P.contacto.tel||'')}" aria-describedby="c-tel-err" oninput="document.getElementById('c-tel-err').textContent=''"><button type="button" class="conf-btn" onclick="saveContacto()">OK</button></div><div class="ob-err" id="c-tel-err" role="alert"></div>
     ${sw('sw-promos','Promos y tips por email','Promos exclusivas y tips de finanzas. Te das de baja cuando quieras.',!!(P.contacto&&P.contacto.promos),'setPromos(this.checked)')}
     ${Cuenta.sesion()?`<button type="button" class="conf-line" onclick="cerrarSesion()"><span class="cl-t">Cerrar sesión</span><span class="cl-s">${DB.estado().activo?'Tus datos quedan guardados en tu cuenta.':'Tus datos quedan en este celular.'}</span></button>`:''}
   </div>
@@ -1334,7 +1334,7 @@ function saveContacto(){
   const e=ce?(ce.value||'').trim().toLowerCase():(P.contacto&&P.contacto.email||''),tr=(document.getElementById('c-tel').value||'').trim();
   if(!emailOk(e)){toast(e?'Revisá el email':'Falta tu email');document.getElementById('c-email').focus();return;}
   const t=telNorm(tr,P.pais);
-  if(!t){toast(tr?'Revisá el número de celular':'Falta tu celular');document.getElementById('c-tel').focus();return;}
+  if(!t){document.getElementById('c-tel-err').textContent=telFalta(tr,P.pais);document.getElementById('c-tel').focus();return;}
   const a=P.contacto||{};
   P.contacto=Object.assign({},a,{email:e,tel:t,fecha:a.fecha||new Date().toISOString(),via:a.via||'ajustes'});
   if(!('promos' in P.contacto))Object.assign(P.contacto,{promos:false,promosTexto:OB_TXT_PROMOS,promosFecha:new Date().toISOString()});

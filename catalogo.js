@@ -145,12 +145,39 @@ function metasDe(pais){const p=paisDe(pais);return [25,50,100,200].map(u=>redond
 
 // Contacto: validaciones simples (cualquier dominio de email, no sólo Gmail).
 function emailOk(s){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s||'').trim())}
-// Devuelve el teléfono como +<prefijo><número>, o '' si no parece un teléfono.
+// Celular de Uruguay sin el 598 ni el 0 de adelante: 9, después del 1 al 9, y 6 números más (091 a 099).
+const TEL_UY=/^9[1-9]\d{6}$/;
+// Separa lo escrito: si empieza con +, y los números. Los pegados desde Contactos o WhatsApp pueden traer
+// caracteres invisibles. Con letras no es un teléfono.
+function telPartes(s){
+  const t=String(s||'').trim();
+  if(/[a-záéíóúñ]/i.test(t))return{mas:false,d:''};
+  const l=t.replace(/[^\d+]/g,'');
+  return{mas:l.startsWith('+'),d:l.replace(/\+/g,'')};
+}
+// Le saca el código de Uruguay (598, 00598) y el 0: 099 123 456, 99123456 y +598 99 123 456 son el mismo.
+const telUyLocal=d=>d.replace(/^(00)?598/,'').replace(/^0/,'');
+// Devuelve el teléfono como +<prefijo><número>, o '' si no sirve. En Uruguay tiene que ser un celular.
+// Mira que esté bien escrito: que exista y sea de esa persona solo se sabe mandándole un código.
 function telNorm(s,pais){
-  const t=String(s||'').trim();if(!t)return'';
-  const mas=t.startsWith('+'),d=t.replace(/\D/g,'');
-  if(mas)return d.length>=8&&d.length<=15?'+'+d:'';
-  const pre=paisDe(pais).tel||'',loc=d.replace(/^0+/,'');
+  const{mas,d}=telPartes(s);if(!d)return'';
+  const pre=paisDe(pais).tel||'';
+  if(mas?d.startsWith('598'):pre==='598'){const l=telUyLocal(d);return TEL_UY.test(l)?'+598'+l:''}
+  if(mas)return pre!=='598'&&d.length>=8&&d.length<=15?'+'+d:'';
+  const loc=d.replace(/^0+/,'');
   if(loc.length<6||loc.length>12)return'';
   return pre?'+'+pre+loc:'+'+loc;
+}
+// Qué le falta o le sobra al celular, para decirlo debajo del campo. '' si está bien.
+function telFalta(s,pais){
+  if(!String(s||'').trim())return'Falta tu celular.';
+  if(telNorm(s,pais))return'';
+  const pre=paisDe(pais).tel;
+  if(pre!=='598')return pre?'Revisá el número: escribilo como lo marcás.':'Revisá el número: escribilo con + y el código de tu país.';
+  const{mas,d}=telPartes(s),l=telUyLocal(d);
+  if(mas&&d&&!d.startsWith('598'))return'Por ahora tiene que ser un celular de Uruguay, como 099 123 456.';
+  if(/^[24]\d{7}$/.test(l))return'Ese parece un teléfono fijo. Poné tu celular, como 099 123 456.';
+  if(/^9[1-9]/.test(l))return(l.length<8?'Le faltan':'Le sobran')+' números: son 9 en total, como 099 123 456.';
+  if(/^90/.test(l))return'Revisá el número: los celulares van de 091 a 099.';
+  return'Revisá el número: empieza con 09 y tiene 9 en total, como 099 123 456.';
 }
