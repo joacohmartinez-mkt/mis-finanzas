@@ -4,10 +4,13 @@
 <meta charset="UTF-8">
 <script id="mudanza">
 // La app se mudó a chanchi.pages.dev (21/12/2026): el link viejo de GitHub Pages lleva al nuevo. Si en este
-// navegador queda algo sin subir a la cuenta, se abre acá para que se suba, y pasa la próxima vez.
+// navegador queda algo sin subir a la cuenta, se abre acá una sola vez para que se suba, y a la siguiente pasa.
 (function(){
   if(location.hostname!=='joacohmartinez-mkt.github.io')return;
-  try{if(Object.keys(JSON.parse(localStorage.getItem('findb_cola')||'{}')).length)return}catch(e){}
+  try{
+    const faltaSubir=Object.keys(JSON.parse(localStorage.getItem('findb_cola')||'{}')).length;
+    if(faltaSubir&&!localStorage.getItem('fin_mudanza')){localStorage.setItem('fin_mudanza','1');return}
+  }catch(e){}
   location.replace('https://chanchi.pages.dev/'+location.search+location.hash);
 })();
 </script>
