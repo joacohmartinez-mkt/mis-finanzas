@@ -22,7 +22,7 @@ const S={
   period:localStorage.getItem('fin_period')||'mes',
   metf:localStorage.getItem('fin_metf')||'todos',
   hideBal:false,
-  usdRate:parseFloat(localStorage.getItem('fin_usd')||'0')||0,
+  usdRate:0,  // lo pone aplicarPerfil(), según la moneda
   goal:{amt:0,cur:''},
   fijos:JSON.parse(localStorage.getItem('fin_fijos')||'[]'),
   _fijErr:false,_invErr:false,simAmt:'',simCat:'',
@@ -128,11 +128,13 @@ async function fetchRate(){
     const d=await r.json(),v=d.usd&&d.usd[CUR.code.toLowerCase()];
     if(v){
       S.usdRate=v>=100?Math.round(v):Math.round(v*100)/100;
-      localStorage.setItem('fin_usd',S.usdRate);
+      localStorage.setItem(rateKey(),S.usdRate);
       if(b){b.textContent=CUR.sym+' '+fmtRate(S.usdRate);b.className='rate-badge fresh';b.title='1 dólar = '+CUR.sym+' '+fmtRate(S.usdRate)+' (se actualiza solo)';}
     }
   }catch(e){}
 }
+// Un monto guardado, como se escribe acá (con coma): va en los campos para editar y montoDe() lo entiende igual.
+function montoTxt(v){return String(+v||0).replace('.',',')}
 function fmtRate(v){return (+v||0).toLocaleString(CUR.loc,{maximumFractionDigits:2})}
 
 // ── API ───────────────────────────────────────────────────────────
@@ -143,7 +145,11 @@ async function loadMovs(){
   S.loading=false;renderContent();
 }
 async function apiAdd(m){const f=mFrom(m.fecha);if(f.m===S.month&&f.y===S.year){S.movs.push(m);sc(S.movs);}else{const oc=lc(f.m,f.y);if(oc){oc.push(m);sc(oc,f.m,f.y);}}renderContent();if(!DB.on())return;const{m:mo,y}=mFrom(m.fecha);af({action:'add',...m,month:mo,year:y});}
-async function apiUpd(m){const i=S.movs.findIndex(x=>x.id===m.id);if(i>=0){S.movs[i]=m;sc(S.movs);}renderContent();if(!DB.on())return;const{m:mo,y}=mFrom(m.fecha);af({action:'update',...m,month:mo,year:y,origMonth:S.editOM,origYear:S.editOY});}
+async function apiUpd(m){
+  const i=S.movs.findIndex(x=>x.id===m.id);if(i>=0){S.movs[i]=m;sc(S.movs);}
+  // Lo pasó a otro mes: la copia de ese mes también cambia (si no está en este celular, se lee completa cuando se abra).
+  else{const f=mFrom(m.fecha),oc=lc(f.m,f.y);if(oc)sc(oc.filter(x=>x.id!==m.id).concat([m]),f.m,f.y);}
+  renderContent();if(!DB.on())return;const{m:mo,y}=mFrom(m.fecha);af({action:'update',...m,month:mo,year:y,origMonth:S.editOM,origYear:S.editOY});}
 async function apiDel(id){S.movs=S.movs.filter(x=>x.id!==id);sc(S.movs);renderContent();if(!DB.on())return;af({action:'delete',id,month:S.editOM,year:S.editOY});}
 async function apiBudgets(){
   if(!DB.on())return;
@@ -341,7 +347,7 @@ function renderML(){
   if(S.tab===3){const d=new Date();el.textContent=MESES[d.getMonth()]+' '+d.getFullYear();}
   else el.textContent=MESES[S.month-1]+' '+S.year;
 }
-function renderContent(){if(S.tab===0)renderTab0();else if(S.tab===1){syncPS();renderTab1();}else if(S.tab===3)renderTab3();else renderTabMas();}
+function renderContent(){document.getElementById('app').classList.toggle('oculta',!!S.hideBal);if(S.tab===0)renderTab0();else if(S.tab===1){syncPS();renderTab1();}else if(S.tab===3)renderTab3();else renderTabMas();}
 function toggleBal(){S.hideBal=!S.hideBal;syncPS();renderContent();}
 
 // ── TAB 0: PRINCIPAL ──────────────────────────────────────────────
@@ -354,6 +360,7 @@ function renderTab0(){
     const x=mesActualCtx();
     if(S.month!==x.cm||S.year!==x.cy||(!S.fijos.length&&!S.budsheet.length))return'';
     const mg=margenActual();
+    if(!mg.ing&&mg.margen<0)return'';  // todavía no anotó lo que cobra: el margen no dice nada
     const pend=mg.nPend?` · ${mg.nPend===1?'falta 1 pago':'faltan '+mg.nPend+' pagos'}`:'';
     return `<div class="saldo-row link" onclick="setTab(3)"><div class="saldo-row-l"><div class="saldo-ico n">◔</div><span>Margen real<span class="saldo-pend">${pend}</span></span></div><div class="saldo-val ${mg.margen>=0?'g':'r'}${S.hideBal?' amt-hidden':''}">${mg.margen>=0?'+':'−'}${fU(Math.abs(mg.margen))} ›</div></div>`;
   })();
@@ -451,7 +458,7 @@ function guardarCuotas(base,n){
     const m=Object.assign({},base,{id:grupo+'-'+(i+1),fecha:sumarMeses(base.fecha,i),monto:i===n-1?ult:c,motivo:base.motivo+' · cuota '+(i+1)+'/'+n,cuotas:{grupo,n:i+1,de:n,total:base.monto}});
     const{m:mo,y}=mFrom(m.fecha);
     if(mo===S.month&&y===S.year)apiAdd(m);
-    else{const oc=lc(mo,y)||[];oc.push(m);sc(oc,mo,y);af({action:'add',...m,month:mo,year:y});}
+    else{const oc=lc(mo,y);if(oc){oc.push(m);sc(oc,mo,y);}af({action:'add',...m,month:mo,year:y});}
   }
   renderContent();toast('Guardado en '+n+' cuotas ✓');
 }
@@ -892,14 +899,17 @@ const MG_COL={pag:'#94a3b8',fal:'#d97706',res:'#2563eb',sim:'#ea580c',mar:'#16a3
 function mgCardInner(mg,sim){
   const a=sim?sim.deTope+sim.deMargen:0,res=mg.reservado-(sim?sim.deTope:0),mar=sim?sim.margen:mg.margen;
   const tot=Math.max(mg.ing,mg.egr+mg.falta+res+a+Math.max(0,mar))||1;
+  // Recién arranca y todavía no anotó lo que cobra: un número en rojo no dice nada.
+  const sin=!mg.ing&&mar<0;
   const HID=S.hideBal?' amt-hidden':'',REV=S.hideBal?' onclick="toggleBal()"':'';
   const seg=(v,c)=>v>0?`<div style="width:${(v/tot*100).toFixed(2)}%;background:${c}"></div>`:'';
   const leg=(c,l,v)=>`<i style="background:${c}"></i><span>${l}</span><b class="${HID.trim()}"${REV}>${v}</b>`;
   return `<div class="mg-lbl">Margen real del mes</div>
-  <div class="mg-num${mar<0?' dn':''}${HID}"${REV}>${mar<0?'−':'+'}${fU(Math.abs(mar))}</div>
-  <div class="mg-sub">Lo que te sobra pagando todo y usando tus topes</div>
+  ${sin?'<div class="mg-num mg-sin">Anotá lo que cobrás</div>\n  <div class="mg-sub">Así te digo cuánto te queda libre este mes.</div>'
+    :`<div class="mg-num${mar<0?' dn':''}${HID}"${REV}>${mar<0?'−':'+'}${fU(Math.abs(mar))}</div>
+  <div class="mg-sub">Lo que te sobra pagando todo y usando tus topes</div>`}
   <div class="mg-bar">${seg(mg.egr,MG_COL.pag)}${seg(mg.falta,MG_COL.fal)}${seg(res,MG_COL.res)}${seg(a,MG_COL.sim)}${seg(mar,MG_COL.mar)}</div>
-  <div class="mg-leg">${leg(MG_COL.pag,'Ya pagado',fU(mg.egr))}${leg(MG_COL.fal,'Falta pagar',fU(mg.falta))}${leg(MG_COL.res,'Reservado en topes',fU(res))}${a>0?leg(MG_COL.sim,'Gasto simulado',fU(a)):''}${leg(MG_COL.mar,'Margen real',(mar<0?'−':'')+fU(Math.abs(mar)))}</div>${mg.cp?cierreRow(mg.cp,a,HID,REV):''}`;
+  <div class="mg-leg">${leg(MG_COL.pag,'Ya pagado',fU(mg.egr))}${leg(MG_COL.fal,'Falta pagar',fU(mg.falta))}${leg(MG_COL.res,'Reservado en topes',fU(res))}${a>0?leg(MG_COL.sim,'Gasto simulado',fU(a)):''}${sin?'':leg(MG_COL.mar,'Margen real',(mar<0?'−':'')+fU(Math.abs(mar)))}</div>${mg.cp&&!sin?cierreRow(mg.cp,a,HID,REV):''}`;
 }
 function cierreRow(cp,a,HID,REV){
   const v=cp.cierre-a;
@@ -1210,7 +1220,7 @@ function buildBudgetEditor(){
   let h=`<p class="ed-hint">Un tope por mes para cada categoría. Rige desde este mes; lo anterior queda como historial.</p>`;
   CAT_E.forEach((c,i)=>{
     const b=buds[c.k];
-    h+=`<div class="bset-row"><span class="bset-ico" aria-hidden="true">${c.i}</span><label class="bset-name" for="bud-${i}">${esc(c.k)}${b&&b.fijo?'<span class="fijo-tag">fijo</span>':''}</label><input id="bud-${i}" type="number" class="bset-inp" value="${b?b.monto:''}" placeholder="0" inputmode="numeric" onchange="setBudgetInp('${ja(c.k)}',this.value)"><span class="bset-cur">${esc(CUR.sym)}/mes</span></div>`;
+    h+=`<div class="bset-row"><span class="bset-ico" aria-hidden="true">${c.i}</span><label class="bset-name" for="bud-${i}">${esc(c.k)}${b&&b.fijo?'<span class="fijo-tag">fijo</span>':''}</label><input id="bud-${i}" type="text" class="bset-inp" value="${b?montoTxt(b.monto):''}" placeholder="0" inputmode="decimal" autocomplete="off" onchange="setBudgetInp('${ja(c.k)}',this.value)"><span class="bset-cur">${esc(CUR.sym)}/mes</span></div>`;
   });
   return h;
 }
@@ -1317,8 +1327,8 @@ function buildAjustes(){
   return `
   <div class="conf-block"><label class="conf-lbl" for="c-nombre">Tu nombre</label><div class="conf-row-i"><input class="conf-inp-s" id="c-nombre" value="${esc(P.nombre)}" maxlength="30" placeholder="Cómo te llamamos" autocomplete="given-name" onkeydown="if(event.key==='Enter')saveNombre()"><button type="button" class="conf-btn" onclick="saveNombre()">OK</button></div></div>
   <div class="conf-block"><label class="conf-lbl" for="c-pais">País y moneda</label><select class="conf-inp" id="c-pais" onchange="savePais(this.value)">${PAISES.map(p=>`<option value="${p.id}"${p.id===P.pais?' selected':''}>${p.f} ${p.n} · ${p.cur}</option>`).join('')}</select><div class="conf-note">Cambia cómo se muestran los montos. Lo que ya cargaste no se convierte.</div></div>
-  <div class="conf-block"><label class="conf-lbl" for="c-goal">Meta de ahorro mensual</label><div class="conf-row-i"><input class="conf-inp-s" type="number" inputmode="decimal" id="c-goal" value="${S.goal.amt||''}" placeholder="0"><select class="conf-inp-s goal-cur" id="c-gcur" aria-label="Moneda de la meta">${goalCurs.map(c=>`<option${S.goal.cur===c?' selected':''}>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="saveGoal()">OK</button></div></div>
-  ${CUR.code==='USD'?'':`<div class="conf-block"><label class="conf-lbl" for="c-usd">Tipo de cambio (se actualiza solo)</label><div class="conf-row-i"><span class="conf-unit">1 USD =</span><input class="conf-inp-s" type="number" inputmode="decimal" id="c-usd" value="${S.usdRate}"><span class="conf-unit">${CUR.code}</span><button type="button" class="conf-btn" onclick="saveRate()">OK</button></div></div>`}
+  <div class="conf-block"><label class="conf-lbl" for="c-goal">Meta de ahorro mensual</label><div class="conf-row-i"><input class="conf-inp-s" type="text" inputmode="decimal" autocomplete="off" id="c-goal" value="${S.goal.amt?montoTxt(S.goal.amt):''}" placeholder="0"><select class="conf-inp-s goal-cur" id="c-gcur" aria-label="Moneda de la meta">${goalCurs.map(c=>`<option${S.goal.cur===c?' selected':''}>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="saveGoal()">OK</button></div></div>
+  ${CUR.code==='USD'?'':`<div class="conf-block"><label class="conf-lbl" for="c-usd">Tipo de cambio (se actualiza solo)</label><div class="conf-row-i"><span class="conf-unit">1 USD =</span><input class="conf-inp-s" type="text" inputmode="decimal" autocomplete="off" id="c-usd" value="${montoTxt(S.usdRate)}"><span class="conf-unit">${CUR.code}</span><button type="button" class="conf-btn" onclick="saveRate()">OK</button></div></div>`}
   ${typeof planAjustesHTML==='function'?planAjustesHTML():''}
   <div class="conf-block"><div class="conf-lbl">Tu cuenta</div>
     ${Cuenta.sesion()?`<div class="conf-sub">Email</div><div class="conf-ro">${esc(Cuenta.sesion().user.email)}</div><div class="conf-note">Es con el que entrás a la app.</div>${DB.estado().activo?`<div class="conf-note sync-estado" id="sync-estado" aria-live="polite">${esc(syncTexto())}</div>`:''}`
@@ -1334,7 +1344,7 @@ function buildAjustes(){
   <div class="conf-block"><div class="conf-lbl">Tu app</div>
     ${instAjustesHTML()}
     <button type="button" class="conf-line" onclick="exportarDatos()"><span class="cl-t">⬇️ Exportar mis movimientos</span><span class="cl-s">Un archivo para abrir en Excel o Google Sheets.</span></button>
-    <button type="button" class="conf-line" onclick="rehacerOnboarding()"><span class="cl-t">✨ Volver a armarla</span><span class="cl-s">Repasás las preguntas del inicio con lo que ya tenés. No se borra nada.</span></button>
+    <button type="button" class="conf-line" onclick="rehacerOnboarding()"><span class="cl-t">✨ Volver a armarla</span><span class="cl-s">Repasás las preguntas del inicio. Tus movimientos y gastos fijos no se tocan.</span></button>
     <button type="button" class="conf-line danger" onclick="empezarDeCero()"><span class="cl-t">Borrar todo y empezar de cero</span><span class="cl-s">${DB.estado().activo?'Movimientos, fijos, topes, inversiones y configuración, en tu cuenta y en este celular.':'Movimientos, fijos, topes, inversiones y configuración de este dispositivo.'}</span></button>
   </div>`;
 }
@@ -1349,24 +1359,34 @@ function saveContacto(){
   const a=P.contacto||{};
   P.contacto=Object.assign({},a,{email:e,tel:t,fecha:a.fecha||new Date().toISOString(),via:a.via||'ajustes'});
   if(!('promos' in P.contacto))Object.assign(P.contacto,{promos:false,promosTexto:OB_TXT_PROMOS,promosFecha:new Date().toISOString()});
-  guardarPerfil();renderTabMas();toast('Guardado ✓');
+  guardarPerfil();contactoEnCuenta();renderTabMas();toast('Guardado ✓');
+}
+// El celular y el permiso de promos también están en los datos de la cuenta (se guardan al crearla): si cambian acá, cambian allá.
+// Se compara también al abrir la app, por si la vez anterior no había conexión.
+function contactoEnCuenta(){
+  const s=Cuenta.sesion(),c=P&&P.contacto;if(!s||s.modo!=='real'||!c||!c.email)return;
+  const m=s.user.meta||{},d={};
+  if(!!m.promos!==!!c.promos){d.promos=!!c.promos;d.promos_texto=c.promosTexto||'';}
+  if(c.tel&&m.telefono!==c.tel)d.telefono=c.tel;
+  if(Object.keys(d).length)Cuenta.guardarDatos(d);
 }
 function setPromos(v){
   if(!P.contacto||!P.contacto.email){toast('Primero guardá tu email');renderTabMas();return;}
   // Cada cambio queda registrado con el texto que se mostró y la fecha.
   Object.assign(P.contacto,{promos:!!v,promosTexto:OB_TXT_PROMOS,promosFecha:new Date().toISOString()});
-  guardarPerfil();toast(v?'Te vamos a mandar promos y tips ✓':'Listo, no te mandamos más promos');
+  guardarPerfil();contactoEnCuenta();toast(v?'Te vamos a mandar promos y tips ✓':'Listo, no te mandamos más promos');
 }
 function savePais(id){
   P.pais=id;guardarPerfil();aplicarPerfil();fetchRate();renderContent();
   toast('Ahora tus montos se muestran en '+CUR.code);
 }
 function saveGoal(){
-  const a=parseFloat(document.getElementById('c-goal').value)||0,c=document.getElementById('c-gcur').value;
+  const a=montoDe(document.getElementById('c-goal').value),c=document.getElementById('c-gcur').value;
   P.goal={amt:a,cur:c};S.goal=P.goal;guardarPerfil();toast(a?'Meta guardada ✓':'Meta quitada');renderTabMas();
 }
 function saveRate(){
-  const r=parseFloat(document.getElementById('c-usd').value);
+  let r=montoDe(document.getElementById('c-usd').value);
+  if(r>paisDe(P.pais).usd*100)r/=1000;  // 40.125 es 40 con 125 milésimos, no cuarenta mil
   if(!(r>0)){toast('Poné un número mayor a 0');return;}
   S.usdRate=r;try{localStorage.setItem(rateKey(),r)}catch(e){}
   const b=document.getElementById('rate-badge');if(b)b.textContent=CUR.sym+' '+fmtRate(r);
@@ -1381,7 +1401,8 @@ function empezarDeCero(){
   const f=PLAN_EST&&PLAN_EST.fila,paga=nube&&f&&f.estado==='authorized'&&f.proximo_cobro;
   confirmar('¿Borrar todo?',sub+(paga?' Tu plan sigue activo y se sigue cobrando: si no lo querés, cancelalo antes.':''),'Borrar todo',async()=>{
     // Con cuenta, primero se borra en la cuenta: si no hay internet no se borra nada (si no, volvería a bajar).
-    if(nube){const r=await DB.borrarCuenta();if(!r.ok){toast(r.motivo==='red'?'Sin conexión: para borrar todo necesitás internet':'No se pudo borrar. Probá de nuevo en un rato');return;}}
+    if(nube){const r=await DB.borrarCuenta();if(!r.ok){toast(r.motivo==='red'?'Sin conexión: para borrar todo necesitás internet':'No se pudo borrar. Probá de nuevo en un rato');return;}
+      await Cuenta.guardarDatos({telefono:'',promos:false});}
     await Cuenta.salir();
     await af({action:'reset'});
     Object.keys(localStorage).filter(k=>k.indexOf('fin_')===0).forEach(k=>localStorage.removeItem(k));
@@ -1416,7 +1437,7 @@ function toggleCollapse(id){
 
 function updInv(id,f,v){const iv=S.invs.find(x=>x.id===id);if(iv){iv[f]=parseFloat(v)||0;iv.totalCost=invCost(iv);saveInvs();apiSetInv(iv);renderTabMas();}}
 function updInvTxt(id,f,v){const iv=S.invs.find(x=>x.id===id);if(iv){iv[f]=String(v||'').trim();saveInvs();apiSetInv(iv);renderTabMas();}}
-function setBudgetInp(cat,v){const n=parseFloat(v)||0;apiSetBudget(cat,n);toast(n>0?'Tope guardado ✓':'Tope quitado');}
+function setBudgetInp(cat,v){const n=montoDe(v);apiSetBudget(cat,n);toast(n>0?'Tope guardado ✓':'Tope quitado');}
 
 // ── NAV ───────────────────────────────────────────────────────────
 function prevM(){S.month--;if(S.month<1){S.month=12;S.year--;}S._prefetchedKey=null;renderML();loadMovs();}
@@ -1507,13 +1528,13 @@ function saveForm(){
   } else {
     const{m:nm,y:ny}=mFrom(fecha);
     if(nm===S.month&&ny===S.year){apiAdd(m);toast('Guardado ✓');}
-    else{const oc=lc(nm,ny)||[];oc.push(m);sc(oc,nm,ny);af({action:'add',...m,month:nm,year:ny});renderContent();toast('Guardado en '+MESES[nm-1]+' ✓');}
+    else{const oc=lc(nm,ny);if(oc){oc.push(m);sc(oc,nm,ny);}af({action:'add',...m,month:nm,year:ny});renderContent();toast('Guardado en '+MESES[nm-1]+' ✓');}
   }
 }
 
 // Diálogo de confirmación: el de siempre para borrar, o uno con texto propio (confirmar).
-function abrirConf(t,sub,ok){document.getElementById('cc-ok').classList.remove('neutro');document.getElementById('cc-ttl').textContent=t||'¿Eliminar?';document.getElementById('cc-sub').textContent=sub||'Esta acción no se puede deshacer.';document.getElementById('cc-ok').textContent=ok||'Eliminar';document.getElementById('conf').classList.add('open');setTimeout(()=>{const b=document.getElementById('cc-cancel');if(b)b.focus()},60);}
-function confirmar(t,sub,ok,fn){S.pendDel=null;S.pendDelRec=null;S.pendFn=fn;abrirConf(t,sub,ok);}
+function abrirConf(t,sub,ok,no){document.getElementById('cc-cancel').textContent=no||'Cancelar';document.getElementById('cc-ok').classList.remove('neutro');document.getElementById('cc-ttl').textContent=t||'¿Eliminar?';document.getElementById('cc-sub').textContent=sub||'Esta acción no se puede deshacer.';document.getElementById('cc-ok').textContent=ok||'Eliminar';document.getElementById('conf').classList.add('open');setTimeout(()=>{const b=document.getElementById('cc-cancel');if(b)b.focus()},60);}
+function confirmar(t,sub,ok,fn,no){S.pendDel=null;S.pendDelRec=null;S.pendFn=fn;abrirConf(t,sub,ok,no);}
 function askDel(){S.pendDel=S.editId;S.pendDelRec=null;S.pendFn=null;abrirConf();}
 function quickDel(id){
   const m=S.movs.find(x=>x.id===id);if(!m)return;
@@ -1546,7 +1567,7 @@ function entrarApp(){
   S.met=metDef();S.rfMet=metDef();
   renderML();setTab(S.tab||0);
   loadMovs();fetchRate();apiBudgets();apiFijos();apiInvs();apiCots();
-  nubeIniciar();DB.sincronizar();
+  nubeIniciar();DB.sincronizar();contactoEnCuenta();
   // Recorrido de Chanchi que quedó sin terminar (por ejemplo, si recargó a mitad), o pedido con ?tour=1
   if(typeof tourPendiente==='function'&&tourPendiente()){S.tab=0;setTab(0);setTimeout(tourEmpezar,450);}
   // Cerró la app antes de responder el paso de la pantalla de inicio: se lo muestra una vez más.
@@ -1573,7 +1594,7 @@ async function nubeVolver(){
   if(Plan.atrasado(e.fila))planRevisar();
 }
 function nubeCambios(c){
-  if(c.perfil&&P){const id=P.cuentaId;P=c.perfil;if(id&&!P.cuentaId)P.cuentaId=id;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}aplicarPerfil();}
+  if(c.perfil&&c.perfil.onboarded&&P){const id=P.cuentaId;P=c.perfil;if(id&&!P.cuentaId)P.cuentaId=id;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}aplicarPerfil();}
   // Los otros meses se vuelven a leer cuando los abras; el que estás viendo, ya.
   let actual=false;
   c.meses.forEach(x=>{if(x.m===S.month&&x.y===S.year)actual=true;else{try{localStorage.removeItem(ck(x.m,x.y))}catch(e){}}});
@@ -1602,6 +1623,6 @@ async function inicio(){
     }
   });
   P=leerPerfil();
-  if(!P){const r=await af({action:'perfil'});if(r&&r.status==='ok'&&r.perfil){P=r.perfil;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}}}
+  if(!P){const r=await af({action:'perfil'});if(r&&r.status==='ok'&&r.perfil&&r.perfil.onboarded){P=r.perfil;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}}}
   await accesoInicio();
 }

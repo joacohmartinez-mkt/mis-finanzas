@@ -72,6 +72,8 @@ button,[role="button"]{touch-action:manipulation}
 .saldo-lbl{font-size:11px;font-weight:500;color:rgba(255,255,255,.45);margin-bottom:8px;letter-spacing:.3px;text-transform:uppercase}
 .saldo-eye{position:absolute;top:15px;right:14px;width:40px;height:40px;border:none;background:rgba(255,255,255,.06);border-radius:9px;color:rgba(255,255,255,.55);font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,color .2s}
 .saldo-eye:active{background:rgba(255,255,255,.14);color:#fff}
+/* Montos ocultos: también los que no se tocan para mostrarlos (detalle de cada gasto, fijos, topes e inversiones). */
+.oculta :is(.mov-amt,.rec-card-amt,.bset-inp:not(:focus),.pt-val,.pt-sub,.pos-uyu,.pos-pl,.pcv,.il-v){filter:blur(8px)}
 .amt-hidden{filter:blur(11px);cursor:pointer;user-select:none;-webkit-user-select:none;transition:filter .25s}
 .saldo-num{font-size:38px;font-weight:700;letter-spacing:-1.5px;line-height:1;margin-bottom:0;transition:color .3s}
 .saldo-num.pos{color:#4ade80}
@@ -238,6 +240,7 @@ button,[role="button"]{touch-action:manipulation}
 .mg-lbl{font-size:12px;font-weight:600;color:var(--t2)}
 .mg-num{font-size:32px;font-weight:700;letter-spacing:-1px;line-height:1.2;margin-top:2px;color:var(--grn)}
 .mg-num.dn{color:var(--red)}
+.mg-num.mg-sin{font-size:21px;letter-spacing:-.3px;color:var(--t1)}
 .mg-sub{font-size:11px;color:var(--t3);margin-top:1px}
 .mg-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--bg);border:1px solid var(--brd);margin:14px 0 12px}
 .mg-bar>div{height:100%}

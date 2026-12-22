@@ -306,7 +306,11 @@ const DB=(function(){
   }
   function programar(){
     if(espera<0||typeof setTimeout==='undefined')return;
-    clearTimeout(tic);tic=setTimeout(()=>{sincronizar()},espera);
+    clearTimeout(tic);tic=setTimeout(async()=>{
+      const r=await sincronizar();
+      // Se venció el plan con la app abierta: se vuelve a leer, así aparece el aviso y no sigue anotando algo que no se guarda.
+      if(r.motivo==='sin_plan'&&typeof planReleer==='function'&&!planSoloLectura())planReleer();
+    },espera);
     if(tic&&tic.unref)tic.unref();
   }
   // Ajustes → Borrar todo: marca como borrado todo lo de la cuenta (así se borra también en el otro celular).

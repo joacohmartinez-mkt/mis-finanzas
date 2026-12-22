@@ -27,7 +27,7 @@ function pwFecha(t){const o={day:'numeric',month:'long'};if(new Date(t)-Date.now
 
 // ── La puerta ──
 async function puertaPlan(luego,o){
-  o=o||{};
+  o=o||{};cuCarga(false);
   if(!Cuenta.sesion()){
     if(o.desde==='app'&&Cuenta.modo()==='prueba'){PLAN_EST=null;pwCerrar();luego();planAviso();return;}
     pwSinSesion();return;
@@ -55,7 +55,13 @@ async function puertaPlan(luego,o){
   pwAbrir(o.directo?(!Plan.primerCobro(e.fila)&&Plan.conPrueba(e.fila,Plan.precios())?'tiempo':'planes'):'plan',luego,o);
 }
 // Se perdió un aviso de Mercado Pago: se consulta sin frenar a la persona y se corrige lo que se ve.
-async function planRevisar(){if((await Plan.revisar()).ok)await planReleer();}
+let PLAN_REVISADO=false;  // ya se le preguntó a Mercado Pago: recién ahí se puede decir que un cobro falló
+async function planRevisar(){if((await Plan.revisar()).ok){PLAN_REVISADO=true;await planReleer();if(S.tab===2&&!document.getElementById('app').hidden)renderTabMas();}}
+// El cobro no pasó y Mercado Pago lo sigue intentando: hasta cuándo tiene todo (10 días de gracia, plan.js → nivelDe). null = está al día.
+function planCobroFallo(){
+  const f=PLAN_EST&&PLAN_EST.fila;
+  return PLAN_REVISADO&&!planSoloLectura()&&f&&f.acceso_hasta&&Plan.atrasado(f)&&new Date(f.acceso_hasta)<new Date()?new Date(new Date(f.acceso_hasta).getTime()+10*864e5):null;
+}
 // Vuelve a leer el plan y actualiza el aviso de arriba, sin mover a la persona de donde está.
 async function planReleer(){
   const e=await Plan.estado();
@@ -70,10 +76,11 @@ function entrarConPlan(){
 }
 // La sesión venció (o la base no la acepta): se pide entrar de nuevo. El registro a medio terminar queda guardado.
 async function pwSinSesion(){
+  if(OB)obBorradorGuardar();
   const email=OB?OB.email:(P&&P.contacto&&P.contacto.email)||'';
   pwCerrar();
   if(Cuenta.sesion())await Cuenta.salir();  // la que el servidor ya no acepta se borra de este celular
-  cuAbrir('email',{email,volver:false,modo:'entrar'});
+  cuAbrir('email',{email,volver:false,modo:'entrar',nota:'Por seguridad, entrá de nuevo. '+(P&&P.onboarded?'Lo que anotaste está guardado en este celular.':'Lo que respondiste está guardado.')});
 }
 
 // ── Pantallas ──
@@ -82,7 +89,7 @@ function pwAbrir(p,luego,o){
   const ant=PW;
   const fila=o&&o.fila||null,sigue=fila&&fila.prueba_usada&&fila.plan;  // ya tuvo plan: arranca en ese, no en uno más caro
   // Alguien nuevo arranca en el mensual, que es el de los días gratis que se le acaban de contar.
-  PW={p,luego,o:o||{},fila,plan:ant&&ant.plan||sigue||(Plan.conPrueba(fila,Plan.precios())?'mensual':'anual'),desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,pideEmail:!!(ant&&ant.pideEmail),enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
+  PW={p,luego,o:o||{},fila,plan:ant&&ant.p!=='cargando'&&ant.plan||sigue||(Plan.conPrueba(fila,Plan.precios())?'mensual':'anual'),desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,pideEmail:!!(ant&&ant.pideEmail),enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
   if(typeof tourCerrar==='function')tourCerrar();
@@ -118,9 +125,11 @@ function pwRender(){
   // Arriba a la derecha: salir de la cuenta (o volver a la app, si vino desde el aviso de solo lectura).
   const sk=document.getElementById('ob-skip');
   sk.hidden=p==='cargando';
-  sk.textContent=PW.o.directo?'Cerrar':'Salir';
-  sk.setAttribute('aria-label',PW.o.directo?'Volver a la app':'Salir de esta cuenta');
-  sk.onclick=PW.o.directo?pwVolverApp:pwSalir;
+  // Mientras confirma el pago, quien ya tiene la app vuelve a ella: no hace falta cerrar la sesión.
+  const vuelve=PW.o.directo?pwVolverApp:p==='confirmando'&&P&&P.onboarded?pwEntrarIgual:null;
+  sk.textContent=vuelve?'Cerrar':'Salir';
+  sk.setAttribute('aria-label',vuelve?'Volver a la app':'Salir de esta cuenta');
+  sk.onclick=vuelve||pwSalir;
   document.getElementById('ob-preview').hidden=true;
   const st=document.getElementById('ob-stage');
   st.innerHTML=`<div class="ob-step ${PW.dir<0?'in-back':'in'}">${pwPantalla()}</div>`;st.scrollTop=0;
@@ -141,7 +150,7 @@ function pwResumen(){
     meta=P.goal&&P.goal.amt>0?(P.goal.cur==='USD'?'US$\u202f':CUR.sym+'\u202f')+Math.round(P.goal.amt).toLocaleString(CUR.loc||'es-UY'):'';
     inv=!!(P.modulos&&P.modulos.inv);
   }
-  if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría a tu medida':' categorías a tu medida'),s:'Anotás cada gasto en dos toques.'});
+  if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría ':' categorías ')+(OB&&OB.salto!=null?(cats.length===1?'lista':'listas')+' para usar':'a tu medida'),s:'Anotás cada gasto en dos toques.'});
   if(nF)it.push({i:'📌',t:nF+(nF===1?' gasto fijo':' gastos fijos'),s:'Sabés de entrada cuánto se te va cada mes.'});
   if(meta)it.push({i:'🎯',t:'Meta: ahorrar '+meta+' por mes',s:'Ves cada mes cuánto te falta.'});
   if(gasto)it.push({i:'✅',t:'Tu primer gasto ya está anotado',s:''});
@@ -195,7 +204,7 @@ function pwDetalle(){
   const legal=`<p class="pw-nota">Al seguir aceptás los ${legalLink('terminos')}. Si te arrepentís, tenés 10 días y te devolvemos lo que pagaste.</p>`;
   if(PW.plan==='anual')return lista([desde&&'Tu año empieza el '+esc(pwFecha(desde))+', cuando terminan tus días','Te sale '+pwPlata(Plan.anualPorMes(pr))+' por mes','Pagás una sola vez, también con débito','No se renueva solo'])+
     '<p class="pw-nota">Pagás con Mercado Pago: tarjeta de débito o crédito, Abitab, Redpagos o saldo de tu cuenta.</p>'+legal;
-  return lista([(con||desde)&&'No te cobramos nada hoy',(con||desde)&&'Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro)),'Cancelás en un toque, desde Más'])+
+  return lista([(con||desde)&&'No te cobramos nada hoy',(con||desde)&&'Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro)),'Cancelás cuando quieras, desde Más'])+
     '<p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta. El plan se renueva solo hasta que canceles.</p>'+legal+
     `${PW.emailPago===undefined?(Cuenta.modo()==='real'?'<button type="button" class="cu-link pw-otro" onclick="pwOtroEmail()">¿Usás otro email en Mercado Pago?</button>':''):`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
     <input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}">`}`;
@@ -208,7 +217,7 @@ function pwCta(){
   if(p==='cargando'){cta.hidden=true;return;}
   if(p==='plan'||p==='tiempo'){
     cta.textContent='Seguir';cta.onclick=()=>{if(pwListo())pwIr(pasos[k+1]);};
-    if(p==='tiempo')hint.textContent='Cancelás en un toque, desde Más.';
+    if(p==='tiempo')hint.textContent='Cancelás cuando quieras, desde Más.';
   }else if(p==='planes'){
     const anual=PW.plan==='anual',prueba=pwConPrueba(),con=!anual&&prueba,desde=pwDesde(),monto=pwPlata(pr[PW.plan]);
     cta.textContent=PW.enviando?(Cuenta.modo()==='prueba'?'Activando…':'Abriendo Mercado Pago…')
@@ -300,10 +309,22 @@ document.addEventListener('visibilitychange',pwVolvioAlIcono);
 window.addEventListener('focus',pwVolvioAlIcono);
 async function pwSalir(){
   if(!PW)return;
+  const app=!!(P&&P.onboarded);let enCuenta=false;
+  // Lo que respondió ya está en su cuenta: se saca de este celular, así no lo ve quien lo use después.
+  if(!app&&DB.estado().activo){
+    if(DB.estado().pendientes)await Promise.race([DB.sincronizar(),new Promise(r=>setTimeout(r,2500))]);
+    enCuenta=!DB.estado().pendientes;if(enCuenta)obBorradorBorrar();
+  }
   await Cuenta.salir();
   pwCerrar();
-  if(P&&P.onboarded)cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,modo:'entrar'});
+  if(app)cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,modo:'entrar'});
+  else if(enCuenta)cuAbrir('email',{modo:'entrar',nota:'Lo que armaste quedó guardado en tu cuenta. Entrá cuando quieras y seguís.'});
   else cuAbrir('bienvenida');
+}
+function pwEntrarIgual(){
+  const luego=PW.luego,nivel=Plan.nivelDe(PW.fila,new Date());
+  PLAN_EST={nivel,fila:PW.fila,lectura:nivel!=='completo'};
+  pwCerrar();luego();planAviso();
 }
 function pwVolverApp(){pwCerrar();document.getElementById('ob').hidden=true;document.getElementById('app').hidden=false;}
 
@@ -318,14 +339,14 @@ function planMotivo(){
 function planActivar(){puertaPlan(()=>{document.getElementById('ob').hidden=true;entrarApp();},{desde:'app',directo:true});}
 function planAviso(){
   let a=document.getElementById('plan-aviso');
-  const lectura=planSoloLectura(),hasta=!lectura&&PLAN_EST?Plan.terminaPronto(PLAN_EST.fila):null;
-  if(!lectura&&!hasta){if(a)a.remove();return;}
+  const lectura=planSoloLectura(),fallo=planCobroFallo(),hasta=!lectura&&PLAN_EST?Plan.terminaPronto(PLAN_EST.fila):null;
+  if(!lectura&&!hasta&&!fallo){if(a)a.remove();return;}
   if(!a){
     a=document.createElement('div');a.id='plan-aviso';a.className='plan-aviso';a.setAttribute('role','status');
     const tb=document.querySelector('#app .top-bar');if(tb)tb.after(a);
   }
-  a.innerHTML=hasta
-    ?PLAN_EST.fila.pago_unico?`<span class="pa-t"><b>Tu plan termina el ${esc(pwFecha(hasta))}.</b> No se renueva solo.</span><button type="button" class="pa-btn" onclick="planActivar()">Renovar</button>`
+  a.innerHTML=fallo?`<span class="pa-t"><b>No pudimos cobrar tu plan.</b> Revisá tu tarjeta en Mercado Pago. Tenés todo hasta el ${esc(pwFecha(fallo))}.</span>`
+    :hasta?PLAN_EST.fila.pago_unico?`<span class="pa-t"><b>Tu plan termina el ${esc(pwFecha(hasta))}.</b> No se renueva solo.</span><button type="button" class="pa-btn" onclick="planActivar()">Renovar</button>`
     :`<span class="pa-t"><b>${PLAN_EST.fila.estado==='paused'?'Tu plan está en pausa.':'Cancelaste tu plan.'}</b> Tenés todo hasta el ${esc(pwFecha(hasta))}.</span><button type="button" class="pa-btn" onclick="planActivar()">Reactivar</button>`
     :`<span class="pa-t"><b>${esc(planMotivo())}</b> Tus datos siguen acá.</span><button type="button" class="pa-btn" onclick="planActivar()">Activar</button>`;
 }
@@ -334,10 +355,10 @@ function planAvisoLectura(){
   document.getElementById('cc-ok').classList.add('neutro');
 }
 // Todo lo que crea algo nuevo: un movimiento (también "registrar" un fijo), un gasto fijo, una inversión,
-// o volver a armar la app (puede sumar fijos). Ver, editar y borrar lo que ya estaba sigue andando.
-['openAdd','openAddRec','addInv','rehacerOnboarding'].forEach(n=>{
+// un tope, o volver a armar la app (puede sumar fijos). Ver, editar y borrar lo que ya estaba sigue andando.
+['openAdd','openAddRec','addInv','setBudgetInp','rehacerOnboarding'].forEach(n=>{
   const f=window[n];if(typeof f!=='function')return;
-  window[n]=function(){if(planSoloLectura()){planAvisoLectura();return;}return f.apply(this,arguments);};
+  window[n]=function(){if(planSoloLectura()){if(n==='setBudgetInp')renderTabMas();planAvisoLectura();return;}return f.apply(this,arguments);};
 });
 
 // ── Más → Perfil y ajustes → Tu plan ──
@@ -348,32 +369,35 @@ function planAjustesHTML(){
   if(!Cuenta.sesion()||!e||(!f&&!e.lectura))return '';
   const sim=Cuenta.modo()==='prueba'?' (simulado)':'',pl=f&&f.plan==='mensual'?'mensual':'anual';
   let t,s,b='';
+  // Mientras la suscripción exista en Mercado Pago (activa o en pausa) se puede cancelar, también en solo lectura.
+  const cancela=sub=>`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${sub}</span></button>`,viva=f&&(f.estado==='authorized'||f.estado==='paused'),fallo=planCobroFallo();
   if(e.nivel==='completo'&&f&&f.estado==='authorized'){
-    t='Plan '+pl+sim;
-    s=f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'.':'';
-    b=`<button type="button" class="conf-line danger" onclick="planCancelar()"><span class="cl-t">Cancelar plan</span><span class="cl-s">${planHasta(f)?'Seguís con todo hasta el '+esc(planHasta(f))+'.':'No se te cobra más.'}</span></button>`;
+    t=fallo?'No pudimos cobrar tu plan':'Plan '+pl+sim;
+    s=fallo?'Revisá tu tarjeta en Mercado Pago. Tenés todo hasta el '+pwFecha(fallo)+'.':f.proximo_cobro?'Próximo cobro: '+pwFecha(f.proximo_cobro)+(f.monto?', '+pwPlata(f.monto):'')+'.':'';
+    b=cancela(planHasta(f)?'Seguís con todo hasta el '+esc(planHasta(f))+'.':'No se te cobra más.');
   }else if(e.nivel==='completo'&&f&&f.pago_unico){
     t='Tenés todo hasta el '+pwFecha(f.acceso_hasta)+sim;s='Ya está pago: no se renueva solo ni se te cobra más.';
     if(!Plan.activo(f))b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Renovar plan</span><span class="cl-s">Los días que te quedan se suman.</span></button>`;
   }else if(e.nivel==='completo'&&f){
     t=(f.estado==='paused'?'Tu plan está en pausa':'Cancelaste tu plan')+sim;s=f.acceso_hasta?'Tenés todo hasta el '+pwFecha(f.acceso_hasta)+'. No se te cobra más.':'No se te cobra más.';
     const desde=Plan.primerCobro(f);
-    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Reactivar plan</span><span class="cl-s">${desde?'Hoy no pagás nada: el primer cobro es el '+esc(pwFecha(desde))+'.':'Desde '+esc(pwPlata(Plan.precios().mensual))+' por mes.'}</span></button>`;
+    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Reactivar plan</span><span class="cl-s">${desde?'Hoy no pagás nada: el primer cobro es el '+esc(pwFecha(desde))+'.':'Desde '+esc(pwPlata(Plan.precios().mensual))+' por mes.'}</span></button>`+(viva?cancela('No se te cobra más.'):'');
   }else{
     t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'||f.estado==='authorized'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
-    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`;
+    b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`+(viva?cancela('No se te cobra más.'):'');
   }
   return `<div class="conf-block"><div class="conf-lbl">Tu plan</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
 }
 function planCancelar(){
   const f=PLAN_EST&&PLAN_EST.fila,hasta=planHasta(f);
   confirmar('¿Cancelar tu plan?',(hasta?'Seguís con todo hasta el '+hasta+' y no se te cobra más. ':'No se te cobra más. ')+'Después ves y exportás tus datos, pero no anotás nada nuevo.','Cancelar plan',async()=>{
+    toast('Cancelando tu plan…');
     const r=await Plan.cancelar();
     if(r.sesion){pwSinSesion();return;}
     if(!r.ok){toast(r.msg);return;}
     const e=await Plan.estado();if(e.nivel)PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
     toast('Listo: cancelaste tu plan');planAviso();renderTabMas();
-  });
+  },'Seguir con mi plan');
 }
 
 // ── Exportar: todos los movimientos en un archivo para Excel o Google Sheets ──

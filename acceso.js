@@ -8,8 +8,10 @@
 //  · Con perfil, sin sesión ............. pide entrar con el email de ese perfil (los datos quedan).
 //    Si ese perfil nunca tuvo cuenta (de antes de conectar Supabase), le ofrece crearla con lo que ya tiene.
 //    (En modo prueba, un perfil que nunca tuvo cuenta entra directo, como antes.)
-//  · Con sesión pero sin perfil ......... si la cuenta ya tiene la app, la baja; si no, se la arma.
-//  · Registro a medio terminar .......... vuelve a "Creá tu cuenta" con todo lo que ya respondió.
+//  · Con sesión pero sin perfil ......... si la cuenta ya tiene la app, la baja. Si no, sigue el registro a medio terminar
+//    de ese mismo email (el de este celular o el que quedó en la cuenta), y si no hay, se la arma.
+//  · Registro a medio terminar, sin sesión  vuelve a la pregunta donde estaba, con todo lo que ya respondió.
+//  · Vuelve de pagar sin sesión ......... (empezó en Instagram y volvió en Safari) entra a su cuenta y termina.
 //  · Vuelve del link "Me olvidé la contraseña" ... pantalla para elegir la contraseña nueva.
 
 let CU=null;
@@ -17,12 +19,19 @@ let CU=null;
 function cuAbrir(p,o){
   o=o||{};
   CU={p,email:o.email||'',clave:'',verClave:false,tel:'',modo:o.modo||(perfilSinCuenta()?'crear':'entrar'),
-    error:o.error||'',errTipo:'',enviando:false,enviado:false,volver:o.volver!==false,deBorrador:!!o.deBorrador,desdeIcono:!!o.desdeIcono};
-  OB=null;
+    error:o.error||'',errTipo:'',enviando:false,enviado:false,volver:o.volver!==false,deBorrador:!!o.deBorrador,desdeIcono:!!o.desdeIcono,nota:o.nota||'',deVuelta:!!o.deVuelta};
+  OB=null;cuCarga(false);
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
   if(typeof tourCerrar==='function')tourCerrar();
   cuRender();
+}
+// Con internet lento, al abrir no queda la pantalla en blanco: a los 300 ms aparece "Un segundo…".
+let CARGA=0;
+function cuCarga(si){
+  clearTimeout(CARGA);
+  if(si)CARGA=setTimeout(()=>pwAbrir('cargando',()=>{},{}),300);
+  else if(PW&&PW.p==='cargando')pwCerrar();
 }
 function cuIr(p){CU.p=p;CU.error='';CU.errTipo='';CU.enviado=false;CU.t=Date.now();cuRender();}
 function cuListo(){return !CU.t||Date.now()-CU.t>280}
@@ -122,7 +131,7 @@ function cuPantalla(){
     const crear=CU.modo==='crear';
     const icono=CU.desdeIcono&&!crear;
     return cuGuia(icono?'¡Ya estoy en tu pantalla de inicio!':'',crear?'Creá tu cuenta':'Entrá a tu cuenta',
-        icono?'Es una sola vez. Lo que anotaste ya está ahí.':crear?'Así lo que ya anotaste queda guardado y lo ves desde cualquier celular.':'Con el email y la contraseña de tu cuenta.')+`<div class="ob-campos">
+        CU.nota&&!crear?CU.nota:icono?'Es una sola vez. Lo que anotaste ya está ahí.':crear?'Así lo que ya anotaste queda guardado y lo ves desde cualquier celular.':'Con el email y la contraseña de tu cuenta.')+`<div class="ob-campos">
       ${cuEmailCampo('username',"document.getElementById('"+(pideTel()?'cu-tel':'cu-clave')+"').focus()")}
       ${pideTel()?cuTelCampo():''}
       ${claveCampoHTML('cu-clave',CU.clave,CU.verClave,crear?'new-password':'current-password','cuClave(this.value)','','cuEntrar()')}
@@ -138,8 +147,8 @@ function cuPantalla(){
     </div>`;
   }
   case 'olvido':
-    if(CU.enviado)return cuGuia('Listo, te mandé un link.','Revisá tu email','Llegó a '+Cuenta.emailNorm(CU.email)+'. Abrilo en este celular y elegí tu contraseña nueva. Si no lo ves, fijate en Spam o Promociones.')
-      +(prueba?`<div class="ob-campos">${NOTA_PRUEBA}</div>`:'');
+    if(CU.enviado)return cuGuia('','Revisá tu email','Si '+Cuenta.emailNorm(CU.email)+' tiene cuenta, te llega un link en unos minutos para elegir una contraseña nueva.')
+      +`<div class="ob-campos"><p class="ob-note">¿No llega? Fijate en Spam o Promociones, o si te registraste con otro email.${Instalar.instalada()?' El link se abre en tu navegador: cambiá la contraseña ahí y volvé a este ícono para entrar.':''}</p>${prueba?NOTA_PRUEBA:''}</div>`;
     return cuGuia('','¿Te olvidaste la contraseña?','Te mandamos un link a tu email para elegir una nueva. Tus datos no se tocan.')+`<div class="ob-campos">
       ${cuEmailCampo('email','cuPedirLink()')}
       ${prueba?NOTA_PRUEBA:''}
@@ -166,7 +175,7 @@ function cuCta(){
   // El botón queda tocable aunque falte algo: así explica qué falta en vez de no hacer nada.
   const apagado=x=>{if(x){cta.classList.add('off');cta.setAttribute('aria-disabled','true');}};
   if(p==='bienvenida'){
-    cta.textContent='Empezar';cta.onclick=()=>{if(cuListo()){cuCerrar();abrirOnboarding({desdeBienvenida:true});}};
+    cta.textContent='Empezar';cta.onclick=()=>{if(cuListo()){const b=obBorradorSirve(null);cuCerrar();abrirOnboarding(b?{borrador:b}:{desdeBienvenida:true});}};
     alt.hidden=false;alt.textContent='Ya tengo cuenta';alt.onclick=()=>{if(cuListo()){CU.modo='entrar';cuIr('email');}};
   }else if(p==='email'){
     const crear=CU.modo==='crear';
@@ -219,15 +228,17 @@ async function cuEntrar(){
   }
   CU.clave='';
   Embudo.paso(nueva?'cuenta':'entro');
+  if(CU.deVuelta){CU.deVuelta=false;Plan.marcarPago('anual');}  // pagó en otro navegador: se espera la confirmación
   await cuDespuesDeEntrar(r.sesion);
   arrSeguir();
 }
-// "Crear una cuenta" desde la pantalla de entrar → el registro, con el email ya escrito.
+// "Crear una cuenta" desde la pantalla de entrar → directo a email, celular y contraseña, con el email ya escrito.
 function cuCrearCon(){
   if(P&&P.onboarded){cuModo('crear');return;}  // con una app armada en el celular nunca se abre el onboarding de cero
-  const b=CU.deBorrador&&obBorradorLeer();
-  if(b){abrirOnboarding({borrador:b});return;}  // vino desde el registro: vuelve ahí, con lo que ya respondió
-  const e=CU.email;cuCerrar();abrirOnboarding({desdeBienvenida:true,email:e});
+  const b=obBorradorSirve(null),e=CU.email;
+  cuCerrar();
+  if(b){if(emailOk(e))b.email=e;abrirOnboarding({borrador:b});return;}  // tenía el registro empezado: sigue ahí, con lo que ya respondió
+  abrirOnboarding({desdeBienvenida:true,email:e,alRegistro:true});
 }
 // "Me olvidé la contraseña": manda el link. Al abrirlo vuelve a esta misma dirección de la app.
 async function cuPedirLink(){
@@ -254,7 +265,7 @@ async function cuGuardarNueva(){
   }
   CU.clave='';toast('Listo: ya tenés tu contraseña nueva');
   const s=await Cuenta.sesionValida();
-  if(s)cuDespuesDeEntrar(s);else cuAbrir('email',{email:CU.email,modo:'entrar'});
+  if(s){Embudo.paso('entro');cuDespuesDeEntrar(s);}else cuAbrir('email',{email:CU.email,modo:'entrar'});
 }
 // Ya entró: si este celular tiene la app de esa cuenta, a la app. Si es de otra cuenta, no se muestra.
 async function cuDespuesDeEntrar(s){
@@ -282,29 +293,44 @@ async function cuDespuesDeEntrar(s){
   if(deLaNube)return;
   if(deLaNube===null){cuAbrir('sindatos',{email:s.user.email});return;}
   // Tenía el registro a medio terminar con este email (por ejemplo, se le venció la sesión en el paywall): sigue ahí.
-  const b=obBorradorLeer();
-  if(b&&Cuenta.emailNorm(b.email)===s.user.email){abrirOnboarding({borrador:b});return;}
-  cuIr('nuevo');
+  const b=obBorradorSirve(s);
+  if(b){abrirOnboarding({borrador:b});return;}
+  if(CU)cuIr('nuevo');else cuAbrir('nuevo',{email:s.user.email});
 }
 
 // ── Registro a medio terminar ──
-// Se guarda al crear la cuenta: si la app se recarga en el paywall, no pierde lo que respondió.
+// Se guarda en cada paso: si la página se recarga o el celular la cierra, sigue en la misma pregunta.
+// Al crear la cuenta se guarda también ahí, sin terminar: si paga y vuelve en otro navegador, entra y sigue.
 // La contraseña nunca se guarda.
 const BORRADOR='fin_ob_borrador';
-function obBorradorGuardar(){
-  if(!OB||OB.rehacer)return;
+function obBorradorDatos(){
   const o={};
   Object.keys(OB).forEach(k=>{
     const v=OB[k];
     if(k==='t'||k==='tap'||k==='_fin'||k==='planOk'||k==='clave'||k==='verClave'||k==='enviando'||typeof v==='function')return;
     o[k]=v instanceof Set?{__set:[...v]}:v instanceof Map?{__map:[...v]}:v;
   });
-  try{localStorage.setItem(BORRADOR,JSON.stringify({ts:Date.now(),ob:o}))}catch(e){}
+  return o;
+}
+function obBorradorEscribir(ob){try{localStorage.setItem(BORRADOR,JSON.stringify({ts:Date.now(),ob}))}catch(e){}}
+function obBorradorGuardar(){
+  if(!OB||OB.rehacer||!(OB.i>0||OB.objetivos.size))return;  // todavía no respondió nada
+  obBorradorEscribir(obBorradorDatos());
+}
+// Se llama solo cuando ya se sabe que la cuenta no tiene una app armada: nunca la pisa. Al terminar, el perfil de verdad lo reemplaza.
+function obBorradorSubir(){
+  if(!OB||OB.rehacer||Cuenta.modo()!=='real')return;
+  af({action:'setperfil',perfil:{v:1,onboarded:false,borrador:obBorradorDatos()}});DB.sincronizar();
+}
+// El registro guardado que se puede seguir: con sesión, solo el de ese mismo email; sin sesión, uno que todavía pida crear la cuenta.
+function obBorradorSirve(ses){
+  const b=obBorradorLeer();
+  return b&&(ses?Cuenta.emailNorm(b.email)===ses.user.email:b.pasos.includes('contacto'))?b:null;
 }
 function obBorradorLeer(){
   try{
     const b=JSON.parse(localStorage.getItem(BORRADOR)||'null');
-    if(!b||!b.ob||Date.now()-b.ts>7*864e5)return null;
+    if(!b||!b.ob||!Array.isArray(b.ob.pasos)||Date.now()-b.ts>7*864e5)return null;
     const o={};
     Object.keys(b.ob).forEach(k=>{const v=b.ob[k];o[k]=v&&v.__set?new Set(v.__set):v&&v.__map?new Map(v.__map):v;});
     return o;
@@ -323,16 +349,20 @@ async function accesoInicio(){
     if(!link.ok){cuAbrir('olvido',{email,error:link.error.msg,modo:'entrar'});return;}
     if(link.tipo==='recovery'){cuAbrir('nueva',{email,volver:false,modo:'entrar'});return;}
   }
+  cuCarga(true);
   const ses=await Cuenta.sesionValida();
+  const pago='Si ya pagaste, entrá con tu email y contraseña para terminar.';
   if(P&&P.onboarded){
     const id=cuentaDelCelular(),pideCuenta=Cuenta.modo()==='real'||!!id;
     if(ses&&id&&id!==ses.user.id){await Cuenta.salir();cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,modo:'entrar'});return;}
     if(ses||!pideCuenta){if(ses&&!id){P.cuentaId=ses.user.id;guardarPerfil();}entrarConPlan();return;}
-    cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false});return;
+    cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,nota:PW_VOLVIO?pago:''});return;
   }
-  const b=obBorradorLeer();
+  // Con sesión manda la cuenta: un registro viejo de este celular no puede pisar la app que ya tiene, ni mostrar datos de otra persona.
+  if(ses){await cuDespuesDeEntrar(ses);return;}
+  const b=obBorradorSirve(null);
+  if(PW_VOLVIO){cuAbrir('email',{email:b&&b.email||'',modo:'entrar',nota:pago,deVuelta:true});return;}
   if(b){abrirOnboarding({borrador:b});return;}
-  if(ses){const n=await cuBajarDeLaNube(ses);if(!n)cuAbrir(n===null?'sindatos':'nuevo',{email:ses.user.email});return;}
   if(Instalar.instalada()){cuAbrir('email',{modo:'entrar',desdeIcono:true});return;}
   cuAbrir('bienvenida');
 }
@@ -343,7 +373,11 @@ async function cuBajarDeLaNube(s){
   const r=await DB.sincronizar();
   if(!r.ok&&r.motivo!=='sin_plan')return null;
   const q=await af({action:'perfil'}),p=q&&q.perfil;
-  if(!p||!p.onboarded)return false;
+  if(!p||!p.onboarded){
+    // Creó la cuenta y no terminó, en otro navegador: lo que respondió está en la cuenta.
+    if(p&&p.borrador&&!obBorradorSirve(s))obBorradorEscribir(Object.assign({},p.borrador,{email:s.user.email}));
+    return false;
+  }
   P=p;if(!P.cuentaId)P.cuentaId=s.user.id;
   try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}
   obBorradorBorrar();

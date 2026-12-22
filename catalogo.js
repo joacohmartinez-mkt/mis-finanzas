@@ -145,6 +145,30 @@ function metasDe(pais){const p=paisDe(pais);return [25,50,100,200].map(u=>redond
 
 // Contacto: validaciones simples (cualquier dominio de email, no sólo Gmail).
 function emailOk(s){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(s||'').trim())}
+// Un error de tipeo en los proveedores de siempre: devuelve el email corregido, o '' si está bien. Solo se sugiere.
+const EMAIL_DOM={gmail:'gmail.com',gmial:'gmail.com',gmai:'gmail.com',gmal:'gmail.com',gamil:'gmail.com',gnail:'gmail.com',gmaill:'gmail.com',
+  hotmail:'hotmail.com',hotmial:'hotmail.com',hotmai:'hotmail.com',hotmal:'hotmail.com',hormail:'hotmail.com',
+  outlook:'outlook.com',outlok:'outlook.com',outloo:'outlook.com',icloud:'icloud.com',iclod:'icloud.com',yahoo:'yahoo.com',yaho:'yahoo.com'};
+function emailSugerido(s){
+  const [u,d]=String(s||'').trim().toLowerCase().split('@');if(!u||!d)return'';
+  const [n,...r]=d.split('.'),fin=r.join('.'),bien=EMAIL_DOM[n];
+  if(!bien||d===bien)return'';
+  // Con el nombre bien escrito solo se corrige un ".com" mal puesto: hotmail.es o yahoo.com.ar existen.
+  if(bien.split('.')[0]===n&&!/^(con|cm|co|om|comm|cim|vom|xom|cmo|ocm|coom)$/.test(fin))return'';
+  return u+'@'+bien;
+}
+// Lo que la persona escribe como monto: 1500 · 1.500 · 1500,50 · 12.50 · 1.234,56 · 1,234.56. Sin sentido o negativo: 0.
+// Con un solo separador y tres números atrás es de miles (12.000); si no, es la coma de los centavos.
+function montoDe(v){
+  let s=String(v==null?'':v).replace(/[^\d.,]/g,'');
+  const p=s.lastIndexOf('.'),c=s.lastIndexOf(',');
+  if(p>=0&&c>=0){const dec=p>c?'.':',';s=s.split(dec==='.'?',':'.').join('').replace(dec,'.');}
+  else if(p>=0||c>=0){
+    const sep=p>=0?'.':',',t=s.split(sep);
+    s=t.length>2||(t[1].length===3&&t[0]!==''&&!/^0+$/.test(t[0]))?t.join(''):t.join('.');
+  }
+  const n=parseFloat(s);return isFinite(n)&&n>0?n:0;
+}
 // Celular de Uruguay sin el 598 ni el 0 de adelante: 9, después del 1 al 9, y 6 números más (091 a 099).
 const TEL_UY=/^9[1-9]\d{6}$/;
 // Separa lo escrito: si empieza con +, y los números. Los pegados desde Contactos o WhatsApp pueden traer

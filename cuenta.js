@@ -140,6 +140,14 @@ const Cuenta=(function(){
     if(!s||s.modo!=='real')return{ok:false,error:errorDe(401,null)};
     return llamarRuta('/auth/v1/user','PUT',{password:String(clave)},s.access);
   }
+  // Cambia los datos guardados en la cuenta (celular, permiso de promos): si apaga las promos, tiene que quedar apagado en todos lados.
+  async function guardarDatos(datos){
+    const s=await sesionValida();
+    if(!s||s.modo!=='real')return{ok:false};
+    const r=await llamarRuta('/auth/v1/user','PUT',{data:datos},s.access),x=r.ok&&sesion();
+    if(x&&x.user.id===s.user.id){x.user.meta=Object.assign({},x.user.meta,datos);guardar(x);}
+    return r;
+  }
   // Sesión al día: la renueva si está por vencer. Sin internet se mantiene (los datos están en el celular).
   // Sólo si Supabase dice que ya no vale se borra y hay que volver a entrar: un tropiezo (5xx, 429) no saca a nadie.
   // Una renovación a la vez: el código para renovar sirve una sola vez.
@@ -173,7 +181,7 @@ const Cuenta=(function(){
   }
 
   return{configurar,modo,emailNorm,claveOk,claveFalta,MIN_CLAVE,sesionDe,porVencer,errorDe,
-    sesion,sesionValida,registrar,entrar,recuperar,leerLink,cambiarClave,salir,api,
+    sesion,sesionValida,registrar,entrar,recuperar,leerLink,cambiarClave,guardarDatos,salir,api,
     _deps:d=>{if(d.store)store=d.store;if(d.red)red=d.red;if(d.reloj)reloj=d.reloj;if(d.espera)espera=d.espera;}};  // para los tests
 })();
 if(typeof module!=='undefined')module.exports={Cuenta};

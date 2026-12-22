@@ -104,12 +104,13 @@ function arrVista(){
       <p>Tenés 10 días corridos desde que activás tu plan para arrepentirte, sin explicar por qué. Se cancela y te devolvemos todo lo que pagaste.</p>
       <p>Entrá a tu cuenta y lo pedís en un toque. Si no podés entrar, escribinos desde el email de tu cuenta a ${arrMail()}.</p>`,
     b:b('Entrar a mi cuenta','arrEntrar()')};
-  case 'sin_plan':return{h:'<h1>No tenés un plan para cancelar</h1><p>Con esta cuenta no hay ningún plan activado, así que no se te cobra nada.</p><p>Si pagaste con otra cuenta, entrá con ese email y volvé a tocar este botón, o escribinos a '+arrMail()+'.</p>',b:b('Cerrar','lgCerrar()','suave')};
+  case 'sin_plan':return{h:'<h1>No tenés un plan para cancelar</h1><p>Con esta cuenta no hay ningún plan activado, así que no se te cobra nada.</p><p>¿Pagaste en los últimos 10 días? Escribinos a '+arrMail()+' y te devolvemos la plata.</p><p>Si pagaste con otra cuenta, entrá con ese email y volvé a tocar este botón.</p>',b:b('Cerrar','lgCerrar()','suave')};
   case 'en_plazo':return{h:`<h1>¿Te arrepentiste de tu plan?</h1>
       <p>Tenés tiempo hasta el ${esc(arrUltimoDia(d.hasta))} inclusive. Si seguís:</p>
       <ul><li>${d.a_devolver>0?'Te devolvemos <b>'+esc(pwPlata(d.a_devolver))+'</b>, todo lo que pagaste, por el mismo medio de pago.':'No pagás nada: todavía no te cobramos.'}</li>
       <li>Tu plan se cancela ahora y no se te cobra más.</li>
       <li>${d.sigue_hasta?'Seguís usando todo hasta el '+esc(pwFecha(d.sigue_hasta))+', porque esos días ya los tenías de antes.':'Lo que anotaste no se borra: lo ves y lo exportás, pero no anotás nada nuevo.'}</li></ul>
+      ${d.a_devolver>0?'':'<p>¿Solo no querés que te cobren? Cancelá el plan desde Más → Perfil y ajustes: seguís con todo hasta que terminen tus días gratis.</p>'}
       ${ARR.err?`<p class="lg-err" role="alert">${esc(ARR.err)}</p>`:''}`,
     b:b(ARR.enviando?'Cancelando tu plan…':'Arrepentirme y cancelar el plan','arrPedir()','peligro')+b('Seguir con mi plan','lgCerrar()','suave')};
   case 'fuera_de_plazo':return{h:`<h1>Ya pasaron los 10 días</h1><p>El plazo para arrepentirte terminó el ${esc(arrUltimoDia(d.hasta))}.</p><p>Seguís con todo hasta que termine lo que ya pagaste. El plan mensual lo cancelás cuando quieras desde Más → Perfil y ajustes, y el anual no se renueva solo. Si tuviste un problema, escribinos a ${arrMail()}.</p>`,b:b('Cerrar','lgCerrar()','suave')};
