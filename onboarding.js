@@ -476,7 +476,7 @@ function obPreview(){
   const gc=enGasto&&g>0?cats.find(c=>c.k===OB.gasto.cat):null;
   const meta=Number(OB.goal)||0;
   el.innerHTML=`<div class="obp${p==='listo'?' obp-big':''}">
-    <div class="obp-top"><span class="obp-name">${esc(nom?'Finanzas · '+nom:'Tu app')}</span></div>
+    <div class="obp-top"><span class="obp-name">${esc(nom?'Chanchi · '+nom:'Tu app')}</span></div>
     <div class="obp-lbl">${verGasto?'Gastos del mes':ing?'Te queda libre este mes':'Saldo del mes'}</div>
     <div class="obp-num${verGasto?' gasto':libre<0?' neg':''}">${gc?`<span class="obp-gi" aria-hidden="true">${gc.i}</span> `:''}${esc(obPlata(verGasto?g:libre))}</div>
     ${meta>0&&obYa('meta')?`<div class="obp-meta${nuevo('meta:'+meta+obGoalCur())}">🎯 Meta: ahorrar ${esc(obPlata(meta,obGoalCur()))} por mes</div>`:''}

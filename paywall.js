@@ -432,7 +432,7 @@ function exportarDatos(){
   const q=v=>{const s=String(v==null?'':v);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const filas=movs.map(m=>[m.fecha,m.tipo==='INGRESO'?'Ingreso':'Gasto',m.categoria,m.motivo,String(m.monto).replace('.',','),m.moneda,m.metodo,m.nota].map(q).join(';'));
   const csv='\ufeff'+['Fecha;Tipo;Categoría;Detalle;Monto;Moneda;Método;Nota'].concat(filas).join('\r\n');
-  const nombre='mis-finanzas-'+todayS()+'.csv',tipo='text/csv;charset=utf-8',arch=new File([csv],nombre,{type:tipo});
+  const nombre='chanchi-'+todayS()+'.csv',tipo='text/csv;charset=utf-8',arch=new File([csv],nombre,{type:tipo});
   // En el celular se abre "Compartir" (guardar en Archivos, mandarlo por mail): con la app instalada en el iPhone, bajar un archivo no lleva a ningún lado.
   if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[arch]})){navigator.share({files:[arch],title:nombre}).catch(()=>{});return;}
   const url=URL.createObjectURL(arch);

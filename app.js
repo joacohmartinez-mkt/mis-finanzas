@@ -61,8 +61,8 @@ function aplicarPerfil(){
   if(P.goal.cur!=='USD')P.goal.cur=CUR.code;
   S.goal=P.goal;
   if(S.metf!=='todos'&&!P.metodos.some(m=>m.k===S.metf))S.metf='todos';
-  const nom=P.nombre?'Finanzas · '+P.nombre:'Mis finanzas';
-  const an=document.getElementById('app-name');if(an)an.textContent=P.nombre||'Finanzas';
+  const nom=P.nombre?'Chanchi · '+P.nombre:'Chanchi';
+  const an=document.getElementById('app-name');if(an)an.textContent=P.nombre||'Chanchi';
   document.title=nom;
   document.querySelectorAll('.cur-sym').forEach(e=>e.textContent=CUR.sym);
   const una=P.metodos.length<2;

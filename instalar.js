@@ -86,7 +86,7 @@ function instPasos(){
   ];
 }
 // Una fila de la pantalla de inicio, con Chanchi entre las otras apps.
-const instInicio=()=>`<div class="in-inicio" aria-hidden="true"><span class="in-app"></span><span class="in-app"></span><span class="in-app in-yo"><img src="iconos/icono-192.png" width="58" height="58" alt=""><b>Mis finanzas</b></span><span class="in-app"></span></div>`;
+const instInicio=()=>`<div class="in-inicio" aria-hidden="true"><span class="in-app"></span><span class="in-app"></span><span class="in-app in-yo"><img src="iconos/icono-192.png" width="58" height="58" alt=""><b>Chanchi</b></span><span class="in-app"></span></div>`;
 
 function instPantalla(){
   const v=INST.v;
