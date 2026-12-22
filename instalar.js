@@ -70,9 +70,9 @@ const INST_COMPARTIR='<svg class="in-comp" viewBox="0 0 24 24" aria-hidden="true
 function instPasos(){
   const ios=Instalar.esIOS(navigator.userAgent);
   if(INST.v==='ios')return[
-    ['Tocá Compartir '+INST_COMPARTIR,'Si no lo ves, está adentro de los tres puntitos (···).'],
+    ['Tocá Compartir '+INST_COMPARTIR,'Si no lo ves, tocá antes los puntitos (···).'],
     ['Elegí “Agregar a Inicio”','Está más abajo en esa lista.'],
-    ['Tocá “Agregar”','Si aparece “Abrir como app web”, dejalo prendido.'],
+    ['Tocá “Agregar”','Si ves “Abrir como app web”, dejalo así.'],
   ];
   if(INST.v==='embebida')return[
     ['Tocá los tres puntitos (···)','Están arriba, en una de las esquinas.'],
@@ -88,6 +88,9 @@ function instPasos(){
 // Una fila de la pantalla de inicio, con Chanchi entre las otras apps.
 const instInicio=()=>`<div class="in-inicio" aria-hidden="true"><span class="in-app"></span><span class="in-app"></span><span class="in-app in-yo"><img src="iconos/icono-192.png" width="58" height="58" alt=""><b>Chanchi</b></span><span class="in-app"></span></div>`;
 
+// Mucha gente cree que tiene que bajar algo. En Android, además, el celular dice "Instalar".
+const instNota=v=>`<p class="in-nota"><b>No se descarga.</b> ${v==='ios'?'Es un acceso directo: no pasa por la App Store y casi no ocupa lugar.':'Aunque diga “Instalar”, es un acceso directo: no pasa por Play Store y casi no ocupa lugar.'}</p>`;
+
 function instPantalla(){
   const v=INST.v;
   if(INST.p==='hecha'){
@@ -98,8 +101,8 @@ function instPantalla(){
   }
   const boton=v==='android'&&INST_EV;
   const g=v==='embebida'?['Un paso más.','Abrime en '+(Instalar.esIOS(navigator.userAgent)?'Safari':'tu navegador'),'Así me podés agregar a tu pantalla de inicio y entrás en un toque.']
-    :['Último paso.','Agregame a tu pantalla de inicio',v==='ios'?'Entrás en un toque y tu cuenta queda abierta.':'Entrás en un toque, sin buscar el link.'];
-  return cuGuia(...g)+(v==='embebida'?'':instInicio())+
+    :['Último paso.','Agregame a tu pantalla de inicio',v==='ios'?'Entrás directo, en un toque.':'Entrás en un toque, sin buscar el link.'];
+  return cuGuia(...g)+(v==='embebida'?'':instInicio()+instNota(v))+
     (boton?'':`<ol class="in-pasos">${instPasos().map(([t,s])=>`<li><b>${t}</b><span>${s}</span></li>`).join('')}</ol>`)+
     (v==='embebida'?`<div class="in-link"><span id="in-url">${esc(volverAEstaApp())}</span></div>`:'');
 }
@@ -140,5 +143,5 @@ async function instCopiar(){
 }
 // Más → Perfil y ajustes → Tu app
 function instAjustesHTML(){
-  return instSePuede()?`<button type="button" class="conf-line" onclick="instAbrir()"><span class="cl-t">📲 Agregar a la pantalla de inicio</span><span class="cl-s">Entrás en un toque, como en cualquier app.</span></button>`:'';
+  return instSePuede()?`<button type="button" class="conf-line" onclick="instAbrir()"><span class="cl-t">📲 Agregar a la pantalla de inicio</span><span class="cl-s">No se descarga: queda el ícono y entrás en un toque.</span></button>`:'';
 }

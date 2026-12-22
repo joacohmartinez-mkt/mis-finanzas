@@ -964,6 +964,8 @@ button,[role="button"]{touch-action:manipulation}
 .in-yo img{display:block;border-radius:14px;box-shadow:0 0 0 1.5px var(--card-dark-brd),0 8px 18px rgba(0,0,0,.4)}
 .in-yo b{font-size:11.5px;font-weight:600;color:#fff;white-space:nowrap}
 .ob-step.in .in-yo{animation:obIn .3s var(--ease) .12s both}
+.in-nota{margin:0 2px 12px;font-size:13.5px;line-height:1.45;color:var(--t2);text-wrap:pretty}
+.in-nota b{color:var(--t1);font-weight:600}
 .in-pasos{list-style:none;counter-reset:in;background:var(--surf);border:1px solid var(--brd);border-radius:16px;padding:2px 14px}
 .in-pasos li{counter-increment:in;position:relative;display:flex;flex-direction:column;gap:1px;padding:9px 0 9px 38px}
 .in-pasos li+li{border-top:1px solid var(--brd)}
