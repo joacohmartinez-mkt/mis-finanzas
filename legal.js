@@ -1,4 +1,4 @@
-// Textos legales (Términos y Política de privacidad) y Botón de arrepentimiento.
+// Textos legales (Términos y Política de privacidad), Botón de arrepentimiento y baja de los mails.
 //
 // Los textos viven en terminos.html y privacidad.html: se pueden abrir sueltos, y la app los muestra en una hoja
 // por encima de lo que la persona estaba haciendo, sin sacarla de ahí.
@@ -150,8 +150,34 @@ function arrEntrar(){
 function arrSeguir(){if(LG_VOLVER&&Cuenta.sesion()){LG_VOLVER=false;arrAbrir();}}
 // chanchi.pages.dev/#arrepentimiento (el link de los Términos) lo abre directo, cuando ya se sabe si hay sesión.
 async function legalInicio(){
+  if(/^#baja=/.test(location.hash)){bajaInicio();return;}
   if(location.hash!=='#arrepentimiento')return;
   try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
   await Cuenta.sesionValida();
   arrAbrir();
+}
+
+// ── No recibir más mails ──
+// chanchi.pages.dev/#baja=<código> es el link que va al pie de "Te falta un paso" y del mail del primer día. Anda sin entrar a la cuenta.
+// Hay que tocar el botón: algunos correos abren solos todos los links para revisarlos, y eso no puede dar de baja a nadie.
+let BAJA=null;
+function bajaInicio(){
+  const c=/^#baja=([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.exec(location.hash);
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+  if(!c)return;
+  BAJA={codigo:c[1],e:''};bajaPintar();
+}
+function bajaPintar(){
+  const e=BAJA.e,cerrar=t=>`<button type="button" class="savebtn suave" onclick="lgCerrar()">${t}</button>`;
+  if(e==='listo')return lgPintar('baja','Mails de Chanchi','<h1>Listo, no te escribimos más</h1><p>Si tenés un plan, igual te avisamos antes del primer cobro o si un pago no pasa. Así no te llevás sorpresas.</p>',cerrar('Cerrar'));
+  return lgPintar('baja','Mails de Chanchi',`<h1>¿Dejamos de escribirte?</h1><p>No te mandamos más ayudas para arrancar. Si tenés un plan, igual te avisamos antes del primer cobro o si un pago no pasa.</p>${e==='error'?'<p class="lg-err" role="alert">No pudimos guardarlo. Revisá tu conexión y probá de nuevo.</p>':''}`,
+    `<button type="button" class="savebtn" onclick="bajaPedir()"${e==='va'?' disabled':''}>${e==='va'?'Un segundo…':'No recibir más'}</button>`+cerrar('Seguir recibiendo'));
+}
+async function bajaPedir(){
+  if(BAJA.e==='va')return;
+  BAJA.e='va';bajaPintar();
+  const c=window.FIN_SUPABASE||{};let ok=false;
+  try{ok=(await fetch(String(c.url||'').replace(/\/+$/,'')+'/rest/v1/rpc/dejar_mails',{method:'POST',headers:{apikey:c.anon,'Content-Type':'application/json'},body:JSON.stringify({p_codigo:BAJA.codigo})})).ok}catch(e){}
+  BAJA.e=ok?'listo':'error';
+  const d=document.getElementById('lg');if(d&&d.open&&d.dataset.que==='baja')bajaPintar();
 }
