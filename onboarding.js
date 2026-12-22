@@ -254,7 +254,7 @@ function obContactoListo(){
 async function obCrearCuenta(){
   const email=Cuenta.emailNorm(OB.email),err=document.getElementById('ob-envio-err');
   OB.enviando=true;obCta();if(err)err.textContent='';
-  let r=await Cuenta.registrar(email,OB.clave,{nombre:OB.nombre.trim(),telefono:telNorm(OB.tel,OB.pais),pais:OB.pais,promos:OB.promos,promos_texto:OB_TXT_PROMOS});
+  let r=await Cuenta.registrar(email,OB.clave,{nombre:OB.nombre.trim(),telefono:telNorm(OB.tel,OB.pais),pais:OB.pais,promos:OB.promos,promos_texto:OB_TXT_PROMOS,...legalAceptado()});
   let yaTenia=false;
   if(!r.ok&&r.error.tipo==='ya_existe'){
     const e=await Cuenta.entrar(email,OB.clave);
@@ -414,7 +414,7 @@ function obPantalla(){
       ${ses?'':claveCampoHTML('ob-clave',OB.clave,OB.verClave,'new-password','obClave(this.value)',"obErr('clave',true)","obContactoListo()")}
       <label class="ob-sw ob-sw-promo" for="ob-promos"><span class="ob-sw-txt"><span class="ob-sw-t">Quiero recibir promos exclusivas y tips de finanzas por email</span><span class="ob-sw-s">Te das de baja cuando quieras.</span></span><input type="checkbox" role="switch" class="sw" id="ob-promos"${OB.promos?' checked':''} onchange="OB.promos=this.checked"></label>
       <div class="ob-err" id="ob-envio-err" role="alert"></div>
-      <p class="ob-legal">Usamos tus datos sólo para esta app: no los vendemos ni los compartimos. Podés pedir verlos, corregirlos o borrarlos cuando quieras.</p>
+      ${ses?'':legalRegistro()}
     </div>`;
   }
   case 'listo':{

@@ -24,3 +24,10 @@ window.FIN_PLANES = {
   anual: 1390,    // $U por año (de ejemplo)
   diasPrueba: 7,
 };
+
+// Textos legales. version: la de terminos.html y privacidad.html (data-version); queda guardada en la cuenta de quien los acepta.
+// email: el de contacto. Tiene que ser el mismo que figura en los textos.
+window.FIN_LEGAL = {
+  version: '2026-12-21',
+  email: 'app.chanchi.uy@gmail.com',
+};

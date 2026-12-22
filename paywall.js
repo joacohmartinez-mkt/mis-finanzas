@@ -177,7 +177,8 @@ function pwPantalla(){
         ${con||desde?'<li>No te cobramos nada hoy</li><li>Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro))+'</li>':''}
         <li>Cancelás en un toque, desde Más</li>
       </ul>
-      <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta.</p>
+      <p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta. El plan se renueva solo hasta que canceles.</p>
+      <p class="pw-nota">Al seguir aceptás los ${legalLink('terminos')}. Si te arrepentís, tenés 10 días y te devolvemos lo que pagaste: ${arrLink()}.</p>
       ${Cuenta.modo()==='prueba'?'<p class="ob-note cu-prueba">Modo prueba: no se abre Mercado Pago ni se cobra nada. El plan se simula en este celular.</p>':''}
       ${PW.emailPago===undefined?(Cuenta.modo()==='real'?'<button type="button" class="cu-link pw-otro" onclick="pwOtroEmail()">¿Usás otro email en Mercado Pago?</button>':''):`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
       <input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}">`}

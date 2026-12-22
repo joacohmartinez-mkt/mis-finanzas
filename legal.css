@@ -1,0 +1,52 @@
+/* Textos legales y Botón de arrepentimiento. Lo usan la app (index.html) y las páginas terminos.html y privacidad.html. */
+.lg-txt{font:400 15px/1.55 'Inter',system-ui,sans-serif;color:#2b2b2b;overflow-wrap:break-word}
+.lg-txt h1{font-size:24px;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#111;text-wrap:balance}
+.lg-txt h2{font-size:16.5px;line-height:1.3;font-weight:700;color:#111;margin:26px 0 6px;text-wrap:balance}
+.lg-txt p{margin:0 0 10px;text-wrap:pretty}
+.lg-txt ul{margin:0 0 10px;padding-left:20px}
+.lg-txt li{margin-bottom:6px;text-wrap:pretty}
+.lg-txt b{font-weight:600;color:#111}
+.lg-txt a{color:#1d4ed8;text-decoration:underline;text-underline-offset:2px}
+.lg-txt mark{background:#fef08a;color:#111;padding:0 3px;border-radius:3px}
+.lg-txt .lg-fecha{font-size:13px;color:#5b5b60;margin-top:4px}
+
+/* Página suelta */
+.lg-pag{margin:0;background:#f0f0ef}
+.lg-pag .lg-top{max-width:620px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 8px) 18px 0}
+.lg-pag .lg-top a{display:inline-flex;align-items:center;min-height:44px;font:600 15px 'Inter',system-ui,sans-serif;color:#1d4ed8;text-decoration:none}
+.lg-pag .lg-txt{max-width:620px;margin:0 auto;padding:8px 18px calc(env(safe-area-inset-bottom,0px) + 48px)}
+.lg-pag .lg-txt h1,.lg-pag .lg-txt h2,.lg-pag .lg-txt p,.lg-pag .lg-txt ul{box-sizing:border-box}
+.lg-pag .lg-txt h1{margin:0}
+.lg-pag a:focus-visible{outline:2px solid #2563eb;outline-offset:2px;border-radius:4px}
+
+/* Dentro de la app: hoja que cubre todo, por encima de cualquier pantalla (<dialog> abierto con showModal) */
+.lg-dlg{position:fixed;inset:0;width:100%;max-width:430px;height:100%;max-height:none;margin:0 auto;padding:0;border:0;background:var(--surf);color:var(--t1)}
+.lg-dlg[open]{display:flex;flex-direction:column;animation:lgEntra .28s var(--ease) both}
+.lg-dlg::backdrop{background:rgba(0,0,0,.48)}
+@keyframes lgEntra{from{opacity:0;transform:translateY(24px)}}
+.lg-hdr{flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top,0px) + 6px) 8px 6px 18px;border-bottom:1px solid var(--brd)}
+.lg-ttl{font-size:16px;font-weight:700}
+.lg-x{flex-shrink:0;min-width:44px;min-height:44px;padding:0 10px;border:0;border-radius:12px;background:none;color:var(--blue);font:600 15px 'Inter',sans-serif;cursor:pointer}
+.lg-cuerpo{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:18px 18px 28px;outline:none}
+/* El título ya está en la barra de arriba */
+.lg-dlg[data-que="terminos"] h1,.lg-dlg[data-que="privacidad"] h1{display:none}
+.lg-dlg .lg-cuerpo h1{font-size:21px;margin:2px 0 10px}
+.lg-pie-dlg{flex-shrink:0;padding:10px 18px calc(env(safe-area-inset-bottom,0px) + 14px);border-top:1px solid var(--brd)}
+.lg-pie-dlg:empty{display:none}
+.lg-pie-dlg .savebtn:last-child{margin-bottom:0}
+.lg-pie-dlg .savebtn.peligro{background:var(--red)}
+.lg-pie-dlg .savebtn.suave{background:var(--bg);color:var(--t1);border:1px solid var(--brd)}
+.lg-pie-dlg .savebtn:disabled{background:#c7c7c4;color:#4a4a4a;cursor:default}
+.lg-num{display:block;margin:2px 0 14px;font-size:28px;font-weight:700;letter-spacing:-.02em;color:#111}
+.lg-err{color:var(--redT);font-weight:500}
+
+/* Links legales al pie de las pantallas */
+.lg-pie{display:flex;flex-wrap:wrap;justify-content:center;gap:0 16px}
+.lg-pie a{display:inline-flex;align-items:center;min-height:44px;font:500 12.5px 'Inter',sans-serif;color:var(--t2);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--brd)}
+.lg-pie .lg-arr{font-weight:700;color:var(--t1);text-decoration-color:currentColor}
+.ob-hola .lg-pie a{color:rgba(255,255,255,.78);text-decoration-color:rgba(255,255,255,.35)}
+.ob-hola .lg-pie .lg-arr{color:#fff;text-decoration-color:currentColor}
+.tab-content>.lg-pie{padding:18px 12px 6px}
+.ob-hint .lg-pie{margin:-4px 0 -8px}
+.ob-legal a,.pw-nota a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
+@media (prefers-reduced-motion:reduce){.lg-dlg[open]{animation:none}}

@@ -95,7 +95,7 @@ const Plan=(function(){
     if(Cuenta.modo()==='prueba'){
       const ant=filaSimulada(),desde=primerCobro(ant),prueba=conPrueba(ant,precios),hoy=reloj();
       const hasta=desde||new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
-      guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:desde?ant.acceso_hasta:hasta,prueba_usada:true});
+      guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:desde?ant.acceso_hasta:hasta,prueba_usada:true,desde:hoy,cobrado:desde||prueba?0:precios[plan],de_antes:desde?ant.acceso_hasta:null});
       return{ok:true,simulado:true};
     }
     const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:emailPago?{plan,email_pago:emailPago}:{plan},espera:PAGO_MS});
@@ -138,7 +138,28 @@ const Plan=(function(){
     return{ok:true,acceso_hasta:r.data&&r.data.acceso_hasta||null};
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,revisar,atrasado,
+  // Botón de arrepentimiento: 10 días corridos desde que activó el plan. consultar=true no cambia nada.
+  // {ok, estado:'sin_plan'} · {estado:'en_plazo', hasta, a_devolver, sigue_hasta} · {estado:'fuera_de_plazo', hasta} · {estado:'pedido', numero, pedido, a_devolver, devuelto}
+  async function arrepentirse(consultar){
+    if(Cuenta.modo()==='prueba'){
+      const f=filaSimulada();if(!f)return{ok:true,estado:'sin_plan'};
+      if(f.arrep)return Object.assign({ok:true,estado:'pedido'},f.arrep);
+      const d=new Date(f.desde||reloj()),hasta=new Date(d.getFullYear(),d.getMonth(),d.getDate()+11);
+      if(reloj()>=hasta.getTime())return{ok:true,estado:'fuera_de_plazo',hasta:hasta.toISOString()};
+      // Días que tenía de antes de reactivar: arrepentirse del plan nuevo no se los saca (mercadopago.ts → sigueHasta).
+      const sigue=f.de_antes&&new Date(f.de_antes)>reloj()?f.de_antes:null;
+      if(consultar)return{ok:true,estado:'en_plazo',hasta:hasta.toISOString(),a_devolver:f.cobrado||0,sigue_hasta:sigue};
+      const ahora=new Date(reloj()).toISOString();
+      f.arrep={numero:1001,pedido:ahora,a_devolver:f.cobrado||0,devuelto:null};
+      Object.assign(f,{estado:'cancelled',acceso_hasta:sigue||ahora,proximo_cobro:null});guardarSimulada(f);
+      return Object.assign({ok:true,estado:'pedido'},f.arrep);
+    }
+    const r=await Cuenta.api('/functions/v1/arrepentimiento',{cuerpo:consultar?{consultar:true}:{},espera:PAGO_MS});
+    if(!r.ok||!r.data||!r.data.estado)return{ok:false,sesion:r.status===401,msg:r.status===0?'No hay conexión. Revisá internet y probá de nuevo.':'No pudimos hacerlo ahora. Probá de nuevo en un rato.'};
+    return Object.assign({},r.data,{ok:true});
+  }
+
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,arrepentirse,revisar,atrasado,
     marcarPago,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();

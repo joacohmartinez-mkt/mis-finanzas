@@ -56,7 +56,7 @@ function cuentaDelCelular(){
 function perfilSinCuenta(){return !!(P&&P.onboarded&&!cuentaDelCelular())}
 function datosDelPerfil(){
   const c=P&&P.contacto||{};
-  return{nombre:P&&P.nombre||'',telefono:telDelPerfil()||(CU&&telNorm(CU.tel,P&&P.pais))||'',pais:P&&P.pais||'',promos:!!c.promos,promos_texto:c.promosTexto||OB_TXT_PROMOS};
+  return{nombre:P&&P.nombre||'',telefono:telDelPerfil()||(CU&&telNorm(CU.tel,P&&P.pais))||'',pais:P&&P.pais||'',promos:!!c.promos,promos_texto:c.promosTexto||OB_TXT_PROMOS,...legalAceptado()};
 }
 // El celular del perfil, si ya lo tiene bien escrito. Los perfiles de antes del registro pueden no tenerlo.
 function telDelPerfil(){const c=P&&P.contacto||{};return c.tel&&telNorm(c.tel,P.pais)||''}
@@ -132,6 +132,7 @@ function cuPantalla(){
               :P&&P.onboarded&&cuentaDelCelular()?`<button type="button" class="cu-link" onclick="cuOtraCuenta()">Usar otra cuenta en este celular</button>`
               :!(P&&P.onboarded)?`<button type="button" class="cu-link" onclick="cuCrearCon()">Crear una cuenta</button>`:''}`}
       </div>
+      ${crear?legalRegistro():''}
       ${prueba?NOTA_PRUEBA:''}
     </div>`;
   }
@@ -166,8 +167,10 @@ function cuCta(){
   if(p==='bienvenida'){
     cta.textContent='Empezar';cta.onclick=()=>{if(cuListo()){cuCerrar();abrirOnboarding({desdeBienvenida:true});}};
     alt.hidden=false;alt.textContent='Ya tengo cuenta';alt.onclick=()=>{if(cuListo()){CU.modo='entrar';cuIr('email');}};
+    hint.innerHTML=legalPie();
   }else if(p==='email'){
     const crear=CU.modo==='crear';
+    if(!crear)hint.innerHTML=legalPie();
     cta.textContent=CU.enviando?(crear?'Creando tu cuenta…':'Entrando…'):(crear?'Crear mi cuenta':'Entrar');cta.onclick=cuEntrar;
     if(CU.enviando)cta.disabled=true;
     else apagado(!emailOk(CU.email)||(pideTel()&&!telNorm(CU.tel,P.pais))||(crear?!Cuenta.claveOk(CU.clave):!CU.clave));
@@ -215,7 +218,8 @@ async function cuEntrar(){
     cuRender();return;
   }
   CU.clave='';
-  cuDespuesDeEntrar(r.sesion);
+  await cuDespuesDeEntrar(r.sesion);
+  arrSeguir();
 }
 // "Crear una cuenta" desde la pantalla de entrar → el registro, con el email ya escrito.
 function cuCrearCon(){
