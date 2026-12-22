@@ -352,17 +352,18 @@ async function accesoInicio(){
   if(entrarDeMemoria())return;
   cuCarga(true);
   const ses=await Cuenta.sesionValida();
-  const pago='Si ya pagaste, entrá con tu email y contraseña para terminar.';
+  const pago='Si ya pagaste, entrá con tu email y contraseña para terminar.',verPlan='Entrá con tu email y contraseña para ver tu plan.';
   if(P&&P.onboarded){
     const id=cuentaDelCelular(),pideCuenta=Cuenta.modo()==='real'||!!id;
     if(ses&&id&&id!==ses.user.id){await Cuenta.salir();cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,modo:'entrar'});return;}
     if(ses||!pideCuenta){if(ses&&!id){P.cuentaId=ses.user.id;guardarPerfil();}entrarConPlan();return;}
-    cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,nota:PW_VOLVIO?pago:''});return;
+    cuAbrir('email',{email:P.contacto&&P.contacto.email||'',volver:false,nota:PW_VOLVIO?pago:PLAN_LINK?verPlan:''});return;
   }
   // Con sesión manda la cuenta: un registro viejo de este celular no puede pisar la app que ya tiene, ni mostrar datos de otra persona.
   if(ses){await cuDespuesDeEntrar(ses);return;}
   const b=obBorradorSirve(null);
   if(PW_VOLVIO){cuAbrir('email',{email:b&&b.email||'',modo:'entrar',nota:pago,deVuelta:true});return;}
+  if(PLAN_LINK){cuAbrir('email',{modo:'entrar',nota:verPlan});return;}
   if(b){abrirOnboarding({borrador:b});return;}
   if(Instalar.instalada()){cuAbrir('email',{modo:'entrar',desdeIcono:true});return;}
   cuAbrir('bienvenida');

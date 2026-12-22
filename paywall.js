@@ -21,6 +21,16 @@ Plan.configurar(window.FIN_PLANES);
 const PW_VOLVIO=/[?&]pago=/.test(location.search);
 if(PW_VOLVIO)try{history.replaceState(null,'',location.pathname)}catch(e){}
 
+// chanchi.pages.dev/#plan (el link del mail de bienvenida): va derecho a Tu plan, donde se cancela. Sin sesión, primero entra.
+let PLAN_LINK=location.hash==='#plan';
+if(PLAN_LINK)try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+function planLink(){
+  if(!PLAN_LINK)return false;
+  PLAN_LINK=false;abrirMas('cfg');
+  const el=document.getElementById('tu-plan');if(el)el.scrollIntoView({block:'center'});
+  return true;
+}
+
 function pwPlata(n){return '$U\u202f'+String(Math.round(Number(n)||0)).replace(/\B(?=(\d{3})+(?!\d))/g,'.')}
 // Con el año si falta mucho: "22 de diciembre" a secas parece mañana.
 function pwFecha(t){const o={day:'numeric',month:'long'};if(new Date(t)-Date.now()>300*864e5)o.year='numeric';return new Date(t).toLocaleDateString('es-UY',o)}
@@ -406,7 +416,7 @@ function planAjustesHTML(){
     t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'||f.estado==='authorized'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
     b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`+(viva?cancela('No se te cobra más.'):'');
   }
-  return `<div class="conf-block"><div class="conf-lbl">Tu plan${e.nivel==='completo'&&f&&f.estado==='authorized'&&pl==='mensual'?ay('plan'):''}</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
+  return `<div class="conf-block" id="tu-plan"><div class="conf-lbl">Tu plan${e.nivel==='completo'&&f&&f.estado==='authorized'&&pl==='mensual'?ay('plan'):''}</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
 }
 function planCancelar(){
   const f=PLAN_EST&&PLAN_EST.fila,hasta=planHasta(f);

@@ -1640,6 +1640,7 @@ function entrarApp(){
   renderML();setTab(S.tab||0);
   loadMovs();fetchRate();apiBudgets();apiFijos();apiInvs();apiCots();
   nubeIniciar();DB.sincronizar();contactoEnCuenta();
+  if(planLink())return;  // viene a ver o cancelar su plan: nada se le pone adelante
   // Recorrido de Chanchi que quedó sin terminar (por ejemplo, si recargó a mitad), o pedido con ?tour=1
   if(typeof tourPendiente==='function'&&tourPendiente()){S.tab=0;setTab(0);setTimeout(tourEmpezar,450);}
   // Cerró la app antes de responder el paso de la pantalla de inicio: se lo muestra una vez más.
