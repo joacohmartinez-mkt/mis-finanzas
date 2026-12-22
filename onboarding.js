@@ -273,6 +273,7 @@ async function obCrearCuenta(){
     }
     return;
   }
+  if(!OB.rehacer)Embudo.paso(yaTenia?'entro':'cuenta');
   if(!OB.rehacer&&Cuenta.modo()==='real')DB.deCuenta(r.sesion.user.id);
   // Ese email ya tenía la app armada (de otro celular): se trae esa, sin pisar su perfil ni duplicar fijos.
   if(yaTenia&&!OB.rehacer&&Cuenta.modo()==='real'){
@@ -466,6 +467,7 @@ function obRender(mismaPantalla){
     puertaPlan(()=>{if(!OB)return;OB.planOk=true;document.getElementById('ob').hidden=false;document.getElementById('app').hidden=true;obRender();},{desde:'registro'});
     return;
   }
+  if(!OB.rehacer){Embudo.paso('empezo');Embudo.paso(p);}
   el.className='ob ob-'+p+(el.classList.contains('kb')?' kb':'');
   // Barra: cuenta las preguntas (sin el final).
   const n=OB.pasos.length-1,k=Math.max(0,Math.min(n,OB.i+1));

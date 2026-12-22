@@ -10,17 +10,11 @@ let LG_VOLVER=false;   // fue a entrar a su cuenta desde el Botón de arrepentim
 // ── Links ──
 function legalLink(doc,texto){return `<a href="${doc}.html" onclick="return legalAbrir('${doc}')">${texto||LG_TITULOS[doc]}</a>`}
 function arrLink(clase){return `<a href="#arrepentimiento"${clase?` class="${clase}"`:''} onclick="return arrAbrir()">Botón de arrepentimiento</a>`}
+// Al final de la pestaña Más, debajo de Perfil y ajustes.
 function legalPie(){return `<nav class="lg-pie" aria-label="Textos legales">${arrLink('lg-arr')}${legalLink('terminos')}${legalLink('privacidad','Privacidad')}</nav>`}
 // Al crear la cuenta. La versión aceptada y la fecha quedan guardadas en la cuenta (legalAceptado).
 function legalRegistro(){return `<p class="ob-legal">Al crear tu cuenta aceptás los ${legalLink('terminos')} y la ${legalLink('privacidad')}, y que tus datos se guarden en servidores en Brasil. No los vendemos.</p>`}
 function legalAceptado(){return{terminos:LEGAL.version,terminos_fecha:new Date().toISOString()}}
-function legalAjustesHTML(){
-  return `<div class="conf-block"><div class="conf-lbl">Textos legales</div>
-    <button type="button" class="conf-line" onclick="arrAbrir()"><span class="cl-t">Botón de arrepentimiento</span><span class="cl-s">Tenés 10 días desde que activás tu plan para arrepentirte y que te devolvamos lo que pagaste.</span></button>
-    <button type="button" class="conf-line" onclick="legalAbrir('terminos')"><span class="cl-t">Términos</span></button>
-    <button type="button" class="conf-line" onclick="legalAbrir('privacidad')"><span class="cl-t">Política de privacidad</span><span class="cl-s">Qué datos guardamos, para qué y cómo pedir que los borremos.</span></button>
-  </div>`;
-}
 
 // ── La hoja ──
 function lgHoja(){
@@ -118,7 +112,7 @@ function arrVista(){
       <li>${d.sigue_hasta?'Seguís usando todo hasta el '+esc(pwFecha(d.sigue_hasta))+', porque esos días ya los tenías de antes.':'Lo que anotaste no se borra: lo ves y lo exportás, pero no anotás nada nuevo.'}</li></ul>
       ${ARR.err?`<p class="lg-err" role="alert">${esc(ARR.err)}</p>`:''}`,
     b:b(ARR.enviando?'Cancelando tu plan…':'Arrepentirme y cancelar el plan','arrPedir()','peligro')+b('Seguir con mi plan','lgCerrar()','suave')};
-  case 'fuera_de_plazo':return{h:`<h1>Ya pasaron los 10 días</h1><p>El plazo para arrepentirte terminó el ${esc(arrUltimoDia(d.hasta))}.</p><p>Igual podés cancelar cuando quieras desde Más → Perfil y ajustes: no se te cobra más y seguís con todo hasta que termine lo que ya pagaste. Si tuviste un problema, escribinos a ${arrMail()}.</p>`,b:b('Cerrar','lgCerrar()','suave')};
+  case 'fuera_de_plazo':return{h:`<h1>Ya pasaron los 10 días</h1><p>El plazo para arrepentirte terminó el ${esc(arrUltimoDia(d.hasta))}.</p><p>Seguís con todo hasta que termine lo que ya pagaste. El plan mensual lo cancelás cuando quieras desde Más → Perfil y ajustes, y el anual no se renueva solo. Si tuviste un problema, escribinos a ${arrMail()}.</p>`,b:b('Cerrar','lgCerrar()','suave')};
   case 'pedido':return{h:`<h1>${ARR.hecho?'Listo, cancelamos tu plan':'Ya pediste arrepentirte'}</h1>
       <p style="margin:12px 0 0">Tu número de pedido</p><b class="lg-num">${esc(d.numero)}</b>
       <p>Lo pediste el ${esc(pwFecha(d.pedido))}. ${!(d.a_devolver>0)?'Por este plan todavía no te habíamos cobrado, así que no hay nada para devolver.'

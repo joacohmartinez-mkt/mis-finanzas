@@ -42,11 +42,17 @@ const Plan=(function(){
     const hoy=Number(ahora===undefined?reloj():ahora),falta=new Date(fila.acceso_hasta).getTime()-hoy;
     return falta>36e5?new Date(hoy+Math.ceil(falta/DIA)*DIA).toISOString():null;
   }
-  // Canceló y le queda una semana o menos: hasta cuándo tiene todo, para avisarle arriba. null = no se avisa.
+  // El anual es un solo pago y no se renueva: queda como cancelado, con acceso_hasta un año adelante. Se puede volver a pagar
+  // en el último mes. Misma regla que el servidor (supabase/functions/_shared/mercadopago.ts → anioVigente).
+  const RENOVAR=30;
+  const anioVigente=(fila,ahora)=>!!(fila&&fila.pago_unico)&&new Date(fila.acceso_hasta||0).getTime()-Number(ahora===undefined?reloj():ahora)>RENOVAR*DIA;
+  // Tiene un plan andando: la suscripción mensual, o el año pago.
+  const activo=(fila,ahora)=>!!fila&&(fila.estado==='authorized'||anioVigente(fila,ahora));
+  // Canceló y le queda una semana o menos (o un mes del anual): hasta cuándo tiene todo, para avisarle arriba. null = no se avisa.
   function terminaPronto(fila,ahora){
     if(!fila||!fila.acceso_hasta||fila.estado==='authorized')return null;
     const falta=new Date(fila.acceso_hasta).getTime()-(ahora===undefined?reloj():ahora);
-    return falta>0&&falta<=7*DIA?fila.acceso_hasta:null;
+    return falta>0&&falta<=(fila.pago_unico?RENOVAR:7)*DIA?fila.acceso_hasta:null;
   }
   const mismaFecha=(a,b)=>!a||!b?!a&&!b:new Date(a).toDateString()===new Date(b).toDateString();  // el día que se le mostró
 
@@ -63,7 +69,7 @@ const Plan=(function(){
     let fila;
     if(Cuenta.modo()==='prueba')fila=filaSimulada();
     else{
-      const r=await Cuenta.api('/rest/v1/suscripciones?select=estado,plan,monto,moneda,proximo_cobro,acceso_hasta,prueba_usada&user_id=eq.'+encodeURIComponent(id),{metodo:'GET'});
+      const r=await Cuenta.api('/rest/v1/suscripciones?select=estado,plan,monto,moneda,proximo_cobro,acceso_hasta,prueba_usada,pago_unico&user_id=eq.'+encodeURIComponent(id),{metodo:'GET'});
       if(!r.ok)return r.status===0?{ok:false,red:true}:r.status===401?{ok:false,sesion:true}:{ok:false,error:true};
       fila=Array.isArray(r.data)&&r.data[0]||null;
     }
@@ -82,11 +88,13 @@ const Plan=(function(){
   }
   // Se fue a pagar a Mercado Pago: al volver se muestra "confirmando" en vez de los planes (no prueba el pago).
   const PEND='fin_pago_pend';
+  // espera: eligió Abitab o Redpagos y todavía no fue a pagar. Mercado Pago le guarda el lugar hasta 30 días.
   function marcarPago(plan){guardarJSON(PEND,{uid:uid(),plan,ts:reloj()});}
-  function pagoPendiente(){const m=leerJSON(PEND);return m&&m.uid===uid()&&reloj()-m.ts<36e5?m:null}
+  function marcarEspera(){const m=pagoPendiente();guardarJSON(PEND,Object.assign(m||{uid:uid(),plan:'anual',ts:reloj()},{espera:true}));}
+  function pagoPendiente(){const m=leerJSON(PEND);return m&&m.uid===uid()&&reloj()-m.ts<(m.espera?35*DIA:36e5)?m:null}
   function olvidarPago(){try{store.removeItem(PEND)}catch(e){}}
 
-  // Empezar el plan. Real: el servidor crea la suscripción y devuelve el link de Mercado Pago.
+  // Empezar el plan. Real: el servidor crea la suscripción (o el pago del año) y devuelve el link de Mercado Pago.
   // mostrado = {monto, dias, desde}: lo que vio la persona (desde = fecha del primer cobro si reactiva con días a favor).
   // Si el servidor dice otro precio, otros días de prueba u otra fecha, no se abre el pago y se devuelve lo real.
   // emailPago: el de su Mercado Pago, si no es el de la cuenta.
@@ -94,7 +102,12 @@ const Plan=(function(){
     if(plan!=='mensual'&&plan!=='anual')return{ok:false,error:'plan'};
     if(Cuenta.modo()==='prueba'){
       const ant=filaSimulada(),desde=primerCobro(ant),prueba=conPrueba(ant,precios),hoy=reloj();
-      const hasta=desde||new Date(hoy+(prueba?precios.diasPrueba*DIA:(plan==='anual'?365:30)*DIA)).toISOString();
+      if(plan==='anual'){  // se paga hoy y el año se suma a los días que ya tenía
+        const antes=desde?ant.acceso_hasta:null;
+        guardarSimulada({estado:'cancelled',plan,pago_unico:true,monto:precios.anual,moneda:'UYU',proximo_cobro:null,acceso_hasta:new Date((antes?new Date(antes).getTime():hoy)+365*DIA).toISOString(),prueba_usada:true,desde:hoy,cobrado:precios.anual,de_antes:antes});
+        return{ok:true,simulado:true};
+      }
+      const hasta=desde||new Date(hoy+(prueba?precios.diasPrueba:30)*DIA).toISOString();
       guardarSimulada({estado:'authorized',plan,monto:precios[plan],moneda:'UYU',proximo_cobro:hasta,acceso_hasta:desde?ant.acceso_hasta:hasta,prueba_usada:true,desde:hoy,cobrado:desde||prueba?0:precios[plan],de_antes:desde?ant.acceso_hasta:null});
       return{ok:true,simulado:true};
     }
@@ -118,10 +131,11 @@ const Plan=(function(){
     return{ok:true,url:d.init_point};
   }
   // El servidor le pregunta a Mercado Pago cómo está el plan y corrige la fila, por si se perdió un aviso.
+  // pago: 'esperar' si hay un pago hecho que todavía no se acreditó (Abitab, Redpagos).
   async function revisar(){
     if(Cuenta.modo()==='prueba')return{ok:true};
     const r=await Cuenta.api('/functions/v1/mp-crear-suscripcion',{cuerpo:{revisar:true},espera:PAGO_MS});
-    return{ok:r.ok};
+    return{ok:r.ok,pago:r.ok&&r.data&&r.data.pago||null};
   }
   // Figura activo pero la fecha de cobro (o lo que tenía pago) pasó hace más de un día y no llegó ningún aviso: hay que revisar.
   function atrasado(fila,ahora){
@@ -151,7 +165,7 @@ const Plan=(function(){
       if(consultar)return{ok:true,estado:'en_plazo',hasta:hasta.toISOString(),a_devolver:f.cobrado||0,sigue_hasta:sigue};
       const ahora=new Date(reloj()).toISOString();
       f.arrep={numero:1001,pedido:ahora,a_devolver:f.cobrado||0,devuelto:null};
-      Object.assign(f,{estado:'cancelled',acceso_hasta:sigue||ahora,proximo_cobro:null});guardarSimulada(f);
+      Object.assign(f,{estado:'cancelled',pago_unico:false,acceso_hasta:sigue||ahora,proximo_cobro:null});guardarSimulada(f);
       return Object.assign({ok:true,estado:'pedido'},f.arrep);
     }
     const r=await Cuenta.api('/functions/v1/arrepentimiento',{cuerpo:consultar?{consultar:true}:{},espera:PAGO_MS});
@@ -159,8 +173,8 @@ const Plan=(function(){
     return Object.assign({},r.data,{ok:true});
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,leer,estado,empezar,cancelar,arrepentirse,revisar,atrasado,
-    marcarPago,pagoPendiente,olvidarPago,
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,anioVigente,activo,leer,estado,empezar,cancelar,arrepentirse,revisar,atrasado,
+    marcarPago,marcarEspera,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();
 if(typeof module!=='undefined')module.exports={Plan};

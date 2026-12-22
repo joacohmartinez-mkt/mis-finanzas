@@ -20,14 +20,14 @@ window.FIN_SUPABASE = {
 // Precios que muestra el paywall. Tienen que ser los mismos que PRECIO_MENSUAL_UYU, PRECIO_ANUAL_UYU y
 // DIAS_PRUEBA en los secretos de Supabase. Si no coinciden, la app no abre el pago y muestra el precio real.
 window.FIN_PLANES = {
-  mensual: 199,   // $U por mes (de ejemplo: lo decidís vos)
-  anual: 1390,    // $U por año (de ejemplo)
+  mensual: 199,   // $U por mes, con los días gratis
+  anual: 1390,    // $U por un año, en un solo pago y sin días gratis
   diasPrueba: 7,
 };
 
 // Textos legales. version: la de terminos.html y privacidad.html (data-version); queda guardada en la cuenta de quien los acepta.
 // email: el de contacto. Tiene que ser el mismo que figura en los textos.
 window.FIN_LEGAL = {
-  version: '2026-12-21',
+  version: '2026-12-22',
   email: 'app.chanchi.uy@gmail.com',
 };

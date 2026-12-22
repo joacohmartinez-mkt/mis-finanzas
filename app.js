@@ -345,8 +345,6 @@ function renderContent(){if(S.tab===0)renderTab0();else if(S.tab===1){syncPS();r
 function toggleBal(){S.hideBal=!S.hideBal;syncPS();renderContent();}
 
 // ── TAB 0: PRINCIPAL ──────────────────────────────────────────────
-// Al final de Principal: Botón de arrepentimiento, Términos y Privacidad (legal.js).
-function pieLegal(){return typeof legalPie==='function'?legalPie():''}
 function renderTab0(){
   const ing=S.movs.filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
   const egr=S.movs.filter(m=>m.tipo==='EGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
@@ -382,7 +380,7 @@ function renderTab0(){
     const x=mesActualCtx(),esteMes=S.month===x.cm&&S.year===x.cy,nada=esteMes&&!hayMovs();
     h+=nada?`<div class="first-step"><div class="fs-ttl">Cargá tu primer gasto</div><div class="fs-sub">El café, el súper, el taxi: con cada gasto ves en qué se te va la plata.</div><button type="button" class="fs-btn" onclick="openAddTipo('EGRESO')">▼ Cargar un gasto</button>${S.fijos.some(f=>!f.monto)?`<button type="button" class="fs-link" onclick="abrirFijos()">Completar los montos de tus gastos fijos ›</button>`:''}</div>`
       :`<div class="empty"><div class="empty-ico">📋</div><div class="empty-ttl">Sin movimientos en ${MESES[S.month-1].toLowerCase()}</div><div class="empty-sub">Usá los botones de arriba para registrar.</div></div>`;
-    document.getElementById('tc').innerHTML=h+pieLegal();return;}
+    document.getElementById('tc').innerHTML=h;return;}
   const groups={};movs.forEach(m=>{if(!groups[m.fecha])groups[m.fecha]=[];groups[m.fecha].push(m)});
   Object.keys(groups).sort((a,b)=>b.localeCompare(a)).forEach(date=>{
     const{day,wd,mo}=fmtDateHdr(date);
@@ -394,7 +392,7 @@ function renderTab0(){
     });
     h+='</div>';
   });
-  document.getElementById('tc').innerHTML=h+pieLegal();
+  document.getElementById('tc').innerHTML=h;
 }
 
 function toggleAmt(id){const el=document.getElementById('amt-'+id),btn=document.getElementById('tog-'+id);if(!el)return;const show=el.style.display==='none';el.style.display=show?'block':'none';if(btn)btn.textContent=show?'▲':'▼';}
@@ -1112,7 +1110,7 @@ function rfNpP(v){if(v==='.'&&S.rfNpStr.includes('.'))return;if(S.rfNpStr==='0'&
 function rfNpDel(){S.rfNpStr=S.rfNpStr.slice(0,-1);rfRenderAmt()}
 function rfRenderCatGrid(){
   const sc='se';
-  document.getElementById('rf-catgrid').innerHTML=CAT_E.map(c=>`<button type="button" class="ccell${S.rfCat===c.k?' '+sc:''}" aria-pressed="${S.rfCat===c.k}" onclick="rfSetCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k)}</span></button>`).join('');
+  document.getElementById('rf-catgrid').innerHTML=CAT_E.map(c=>`<button type="button" class="ccell${S.rfCat===c.k?' '+sc:''}" aria-pressed="${S.rfCat===c.k}" onclick="rfSetCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k).replace(/\//g,'/<wbr>')}</span></button>`).join('');
 }
 function rfSetCat(k){S.rfCat=k;rfRenderCatGrid()}
 
@@ -1134,7 +1132,8 @@ function renderTabMas(){
   h+=col('cats','🏷️ Categorías',CAT_E.length+CAT_I.length,buildCatEditor(),'10px 14px 14px');
   h+=col('met','💳 Métodos de pago',P.metodos.length,buildMetEditor(),'10px 14px 14px');
   h+=col('cfg','⚙️ Perfil y ajustes','',buildAjustes(),'12px 14px 14px');
-  h+='<div style="height:8px"></div>';
+  // Abajo de todo, y solo acá: Botón de arrepentimiento, Términos y Privacidad (legal.js).
+  if(typeof legalPie==='function')h+=legalPie();
   document.getElementById('tc').innerHTML=h;
 }
 
@@ -1337,7 +1336,7 @@ function buildAjustes(){
     <button type="button" class="conf-line" onclick="exportarDatos()"><span class="cl-t">⬇️ Exportar mis movimientos</span><span class="cl-s">Un archivo para abrir en Excel o Google Sheets.</span></button>
     <button type="button" class="conf-line" onclick="rehacerOnboarding()"><span class="cl-t">✨ Volver a armarla</span><span class="cl-s">Repasás las preguntas del inicio con lo que ya tenés. No se borra nada.</span></button>
     <button type="button" class="conf-line danger" onclick="empezarDeCero()"><span class="cl-t">Borrar todo y empezar de cero</span><span class="cl-s">${DB.estado().activo?'Movimientos, fijos, topes, inversiones y configuración, en tu cuenta y en este celular.':'Movimientos, fijos, topes, inversiones y configuración de este dispositivo.'}</span></button>
-  </div>${typeof legalAjustesHTML==='function'?legalAjustesHTML():''}`;
+  </div>`;
 }
 function saveNombre(){P.nombre=(document.getElementById('c-nombre').value||'').trim().slice(0,30);guardarPerfil();aplicarPerfil();toast('Guardado ✓');}
 // Contacto: se edita acá. Email y celular son obligatorios (para borrarlos está "Borrar todo").
@@ -1463,7 +1462,7 @@ function setTipo(t){
 }
 function renderCatGrid(){
   const cats=S.tipo==='INGRESO'?CAT_I:CAT_E;const sc=S.tipo==='INGRESO'?'si':'se';
-  document.getElementById('catgrid').innerHTML=cats.map(c=>`<button type="button" class="ccell${S.cat===c.k?' '+sc:''}" aria-pressed="${S.cat===c.k}" onclick="setCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k)}</span></button>`).join('');
+  document.getElementById('catgrid').innerHTML=cats.map(c=>`<button type="button" class="ccell${S.cat===c.k?' '+sc:''}" aria-pressed="${S.cat===c.k}" onclick="setCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k).replace(/\//g,'/<wbr>')}</span></button>`).join('');
 }
 function setCat(k){S.cat=k;renderCatGrid()}
 function setFecha(m){

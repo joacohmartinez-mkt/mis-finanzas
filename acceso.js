@@ -67,6 +67,7 @@ const volverAEstaApp=()=>location.origin+location.pathname;
 
 function cuRender(){
   const el=document.getElementById('ob'),p=CU.p;
+  if(p==='bienvenida')Embudo.paso('abrio');
   el.className='ob ob-cu ob-cu-'+p+(p==='bienvenida'?' ob-hola':'')+(el.classList.contains('kb')?' kb':'');
   const back=document.getElementById('ob-back');
   // Con la app ya armada en este celular no hay bienvenida a la que volver (de ahí se arma una app de cero).
@@ -167,10 +168,8 @@ function cuCta(){
   if(p==='bienvenida'){
     cta.textContent='Empezar';cta.onclick=()=>{if(cuListo()){cuCerrar();abrirOnboarding({desdeBienvenida:true});}};
     alt.hidden=false;alt.textContent='Ya tengo cuenta';alt.onclick=()=>{if(cuListo()){CU.modo='entrar';cuIr('email');}};
-    hint.innerHTML=legalPie();
   }else if(p==='email'){
     const crear=CU.modo==='crear';
-    if(!crear)hint.innerHTML=legalPie();
     cta.textContent=CU.enviando?(crear?'Creando tu cuenta…':'Entrando…'):(crear?'Crear mi cuenta':'Entrar');cta.onclick=cuEntrar;
     if(CU.enviando)cta.disabled=true;
     else apagado(!emailOk(CU.email)||(pideTel()&&!telNorm(CU.tel,P.pais))||(crear?!Cuenta.claveOk(CU.clave):!CU.clave));
@@ -204,6 +203,7 @@ async function cuEntrar(){
   if(falta){campoErr('cu-clave',falta);document.getElementById('cu-clave').focus();return;}
   CU.enviando=true;cuCta();
   let r=crear?await Cuenta.registrar(CU.email,CU.clave,datosDelPerfil()):await Cuenta.entrar(CU.email,CU.clave);
+  const nueva=crear&&r.ok;
   // Quería crearla pero ya existe: si la contraseña es la de esa cuenta, entra igual.
   if(crear&&!r.ok&&r.error.tipo==='ya_existe'){
     const e=await Cuenta.entrar(CU.email,CU.clave);
@@ -218,6 +218,7 @@ async function cuEntrar(){
     cuRender();return;
   }
   CU.clave='';
+  Embudo.paso(nueva?'cuenta':'entro');
   await cuDespuesDeEntrar(r.sesion);
   arrSeguir();
 }
