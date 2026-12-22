@@ -203,6 +203,7 @@ function pwPantalla(){
     return cuGuia('Probala gratis, sin sorpresas.',pr.diasPrueba+' días gratis, con todo','')+`<ol class="pw-tl">
       <li class="pw-tl-hoy"><span class="pw-tl-i" aria-hidden="true">🔓</span><span class="pw-tl-t"><b>Hoy</b><span>Tenés todo desbloqueado. No te cobramos nada.</span></span></li>
       <li><span class="pw-tl-i" aria-hidden="true">✏️</span><span class="pw-tl-t"><b>Estos ${pr.diasPrueba} días</b><span>Anotás tus gastos y ves si te sirve.</span></span></li>
+      <li><span class="pw-tl-i" aria-hidden="true">🔔</span><span class="pw-tl-t"><b>2 días antes de cobrarte</b><span>Te avisamos por email, así decidís tranqui.</span></span></li>
       <li><span class="pw-tl-i" aria-hidden="true">⭐</span><span class="pw-tl-t"><b>${esc(pwFecha(f.cobro))}</b><span>Empieza tu plan mensual. Si cancelás antes, no pagás nada.</span></span></li>
     </ol>`;
   }
