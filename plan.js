@@ -82,9 +82,12 @@ const Plan=(function(){
     const r=await leer();
     if(r.ok)return{nivel:nivelDe(r.fila,new Date(reloj())),fila:r.fila};
     if(r.sesion)return{nivel:null,sesion:true};
+    return memoria()||(r.red?{nivel:null,sinRed:true}:{nivel:null,error:true});
+  }
+  // Lo último que se supo del plan de esta cuenta, sin preguntarle a nadie. null: nada guardado.
+  function memoria(){
     const c=leerJSON(CACHE);
-    if(c&&c.uid===uid()&&c.modo===Cuenta.modo())return{nivel:nivelDe(c.fila,new Date(reloj())),fila:c.fila,deMemoria:true};
-    return r.red?{nivel:null,sinRed:true}:{nivel:null,error:true};
+    return c&&c.uid===uid()&&c.modo===Cuenta.modo()?{nivel:nivelDe(c.fila,new Date(reloj())),fila:c.fila,deMemoria:true}:null;
   }
   // Se fue a pagar a Mercado Pago: al volver se muestra "confirmando" en vez de los planes (no prueba el pago).
   const PEND='fin_pago_pend';
@@ -173,7 +176,7 @@ const Plan=(function(){
     return Object.assign({},r.data,{ok:true});
   }
 
-  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,anioVigente,activo,leer,estado,empezar,cancelar,arrepentirse,revisar,atrasado,
+  return{configurar,precios:getPrecios,nivelDe,ahorroAnual,anualPorMes,fechasPrueba,conPrueba,primerCobro,terminaPronto,anioVigente,activo,leer,estado,memoria,empezar,cancelar,arrepentirse,revisar,atrasado,
     marcarPago,marcarEspera,pagoPendiente,olvidarPago,
     _deps:d=>{if(d.store)store=d.store;if(d.reloj)reloj=d.reloj;}};  // para los tests
 })();

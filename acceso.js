@@ -4,7 +4,7 @@
 // Qué pasa al abrir la app (inicio):
 //  · Sin perfil y sin sesión ............ primera pantalla. Si la abrió desde el ícono, directo a entrar: en el
 //    iPhone la app instalada arranca vacía, y "Empezar" le haría armar todo de nuevo.
-//  · Con perfil y con sesión ............ entra directo a la app.
+//  · Con perfil y con sesión ............ entra directo a la app. Si ya se sabía que tiene plan, sin esperar a internet.
 //  · Con perfil, sin sesión ............. pide entrar con el email de ese perfil (los datos quedan).
 //    Si ese perfil nunca tuvo cuenta (de antes de conectar Supabase), le ofrece crearla con lo que ya tiene.
 //    (En modo prueba, un perfil que nunca tuvo cuenta entra directo, como antes.)
@@ -65,10 +65,10 @@ function cuentaDelCelular(){
 function perfilSinCuenta(){return !!(P&&P.onboarded&&!cuentaDelCelular())}
 function datosDelPerfil(){
   const c=P&&P.contacto||{};
-  return{nombre:P&&P.nombre||'',telefono:telDelPerfil()||(CU&&telNorm(CU.tel,P&&P.pais))||'',pais:P&&P.pais||'',promos:!!c.promos,promos_texto:c.promosTexto||OB_TXT_PROMOS,...legalAceptado()};
+  return{nombre:P&&P.nombre||'',telefono:telDelPerfil()||(CU&&telNorm(CU.tel))||'',pais:PAIS.id,promos:!!c.promos,promos_texto:c.promosTexto||OB_TXT_PROMOS,...legalAceptado()};
 }
 // El celular del perfil, si ya lo tiene bien escrito. Los perfiles de antes del registro pueden no tenerlo.
-function telDelPerfil(){const c=P&&P.contacto||{};return c.tel&&telNorm(c.tel,P.pais)||''}
+function telDelPerfil(){const c=P&&P.contacto||{};return c.tel&&telNorm(c.tel)||''}
 // Crear la cuenta de una app ya armada: el celular también es obligatorio, se pide si el perfil no lo tiene.
 const pideTel=()=>CU&&CU.modo==='crear'&&!!(P&&P.onboarded)&&!telDelPerfil();
 function enmascarar(e){const [u,d]=String(e||'').split('@');return u&&d?u[0]+'•••@'+d:'otra cuenta'}
@@ -108,9 +108,8 @@ function cuEmailCampo(ac,enter){
       <div class="ob-err" id="cu-email-err" role="alert"></div>`;
 }
 function cuTelCampo(){
-  const pa=paisDe(P.pais);
   return `<label class="ob-lbl" for="cu-tel">Celular</label>
-      <div class="ob-tel">${pa.tel?`<span class="ob-tel-pre" aria-hidden="true">${pa.f} +${pa.tel}</span>`:''}<input id="cu-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="${pa.tel?'tel-national':'tel'}" enterkeyhint="next" placeholder="${pa.tel?'099 123 456':'+ código y número'}" value="${esc(CU.tel)}" aria-describedby="cu-tel-err" oninput="cuTel(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cu-clave').focus()}"></div>
+      <div class="ob-tel"><span class="ob-tel-pre" aria-hidden="true">🇺🇾 +598</span><input id="cu-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="099 123 456" value="${esc(CU.tel)}" aria-describedby="cu-tel-err" oninput="cuTel(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cu-clave').focus()}"></div>
       <div class="ob-err" id="cu-tel-err" role="alert"></div>`;
 }
 function cuPantalla(){
@@ -182,7 +181,7 @@ function cuCta(){
     const crear=CU.modo==='crear';
     cta.textContent=CU.enviando?(crear?'Creando tu cuenta…':'Entrando…'):(crear?'Crear mi cuenta':'Entrar');cta.onclick=cuEntrar;
     if(CU.enviando)cta.disabled=true;
-    else apagado(!emailOk(CU.email)||(pideTel()&&!telNorm(CU.tel,P.pais))||(crear?!Cuenta.claveOk(CU.clave):!CU.clave));
+    else apagado(!emailOk(CU.email)||(pideTel()&&!telNorm(CU.tel))||(crear?!Cuenta.claveOk(CU.clave):!CU.clave));
   }else if(p==='olvido'){
     if(CU.enviado){cta.textContent='Volver a entrar';cta.onclick=()=>{if(cuListo())cuIr('email');};}
     else{cta.textContent=CU.enviando?'Mandando…':'Mandame el link';cta.onclick=cuPedirLink;if(CU.enviando)cta.disabled=true;else apagado(!emailOk(CU.email));}
@@ -208,7 +207,7 @@ async function cuEntrar(){
   if(!CU||CU.enviando||!cuListo())return;
   const crear=CU.modo==='crear';
   if(!emailOk(CU.email)){campoErr('cu-email',CU.email?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí tu email.');document.getElementById('cu-email').focus();return;}
-  if(pideTel()&&!telNorm(CU.tel,P.pais)){campoErr('cu-tel',telFalta(CU.tel,P.pais));document.getElementById('cu-tel').focus();return;}
+  if(pideTel()&&!telNorm(CU.tel)){campoErr('cu-tel',telFalta(CU.tel));document.getElementById('cu-tel').focus();return;}
   const falta=crear?Cuenta.claveFalta(CU.clave):CU.clave?'':'Escribí tu contraseña.';
   if(falta){campoErr('cu-clave',falta);document.getElementById('cu-clave').focus();return;}
   CU.enviando=true;cuCta();
@@ -282,7 +281,7 @@ async function cuDespuesDeEntrar(s){
       P.cuentaId=s.user.id;
       const c=P.contacto||{},m=s.user.meta||{},ahora=new Date().toISOString();
       if(!c.email||!c.tel)P.contacto=Object.assign({promos:!!m.promos,promosTexto:OB_TXT_PROMOS,promosFecha:ahora,fecha:ahora,via:'cuenta'},c,
-        {email:c.email||s.user.email,tel:c.tel||telNorm(CU&&CU.tel||m.telefono||'',P.pais)||''});
+        {email:c.email||s.user.email,tel:c.tel||telNorm(CU&&CU.tel||m.telefono||'')||''});
       guardarPerfil();
     }
     entrarConPlan();return;
@@ -350,6 +349,7 @@ async function accesoInicio(){
     if(!link.ok){cuAbrir('olvido',{email,error:link.error.msg,modo:'entrar'});return;}
     if(link.tipo==='recovery'){cuAbrir('nueva',{email,volver:false,modo:'entrar'});return;}
   }
+  if(entrarDeMemoria())return;
   cuCarga(true);
   const ses=await Cuenta.sesionValida();
   const pago='Si ya pagaste, entrá con tu email y contraseña para terminar.';

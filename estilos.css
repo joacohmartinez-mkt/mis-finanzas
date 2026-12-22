@@ -209,6 +209,10 @@ button,[role="button"]{touch-action:manipulation}
 .collapse-body .bset-row:last-child{margin-bottom:0}
 .collapse-body .conf-block{margin-bottom:8px}
 .collapse-body .conf-block:last-child{margin-bottom:0}
+/* Inversiones adentro de su sección: sin el margen de cuando iban sueltas */
+.collapse-body .port-total{margin:0}
+.collapse-body .pos-card,.collapse-body .chart-card{margin:10px 0 0;padding:12px;box-shadow:none}
+.collapse-body .inv-empty{margin:0;border:0;padding:4px}
 
 /* BUDGET SECTION IN DASHBOARD */
 .budget-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
@@ -384,11 +388,8 @@ button,[role="button"]{touch-action:manipulation}
 .handle{width:36px;height:4px;background:var(--brd);border-radius:2px;margin:10px auto 0;flex-shrink:0}
 .sheet-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--brd);flex-shrink:0}
 .sheet-ttl{font-size:16px;font-weight:700}
-.sheet-close{background:var(--bg);border:1px solid var(--brd);color:var(--t2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;line-height:1}
-.edit-bar{display:flex;align-items:center;justify-content:space-between;background:var(--bluel);border-bottom:1px solid #bfdbfe;padding:8px 18px;flex-shrink:0}
-.edit-lbl{font-size:12px;font-weight:600;color:var(--blue);display:flex;align-items:center;gap:5px}
-.edit-lbl::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--blue)}
-.edit-cancel{font-size:12px;color:var(--blue);background:none;border:none;cursor:pointer;font-family:'Inter',sans-serif;font-weight:600}
+.sheet-close{position:relative;background:var(--bg);border:1px solid var(--brd);color:var(--t2);width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;line-height:1}
+.sheet-close::after{content:'';position:absolute;inset:-8px}
 .sheet-body{flex:1;overflow-y:auto;padding:14px 18px;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));-webkit-overflow-scrolling:touch}
 .fg{margin-bottom:14px}
 .fg-lbl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--t2);margin-bottom:8px;display:block}
@@ -521,6 +522,7 @@ button,[role="button"]{touch-action:manipulation}
 .obp-cur{flex-shrink:0;font-size:11px;font-weight:600;color:rgba(255,255,255,.82);background:rgba(255,255,255,.1);border-radius:20px;padding:3px 9px}
 .obp-lbl{font-size:10.5px;font-weight:500;color:rgba(255,255,255,.6);text-transform:uppercase;letter-spacing:.3px;margin-top:8px}
 .obp-num{font-size:26px;font-weight:700;letter-spacing:-.8px;line-height:1.15;color:#4ade80}
+.obp-num.neg{color:#fca5a5}
 .obp-cats{display:flex;gap:5px;margin-top:10px;overflow:hidden}
 .obp-cat,.obp-more{flex-shrink:0}
 .obp-cat,.obp-more{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.09);display:flex;align-items:center;justify-content:center;font-size:15px}
@@ -705,7 +707,7 @@ button,[role="button"]{touch-action:manipulation}
 .obp-gi{font-size:20px;letter-spacing:0}
 .obp-meta{font-size:12px;font-weight:500;color:rgba(255,255,255,.82);margin-top:6px}
 /* En los últimos pasos "tu app" se achica: lo que importa ahí es el gasto y la meta */
-.ob-gasto1 .obp-cats,.ob-gasto1 .obp-mets,.ob-origen .obp-cats,.ob-origen .obp-mets,.ob-contacto .obp-cats,.ob-contacto .obp-mets{display:none}
+.ob-meta .obp-cats,.ob-meta .obp-mets,.ob-fijos .obp-mets,.ob-gasto1 .obp-cats,.ob-gasto1 .obp-mets,.ob-origen .obp-cats,.ob-origen .obp-mets,.ob-contacto .obp-cats,.ob-contacto .obp-mets{display:none}
 
 /* Contacto */
 .ob-campos .ob-lbl:first-child{margin-top:0}
@@ -740,8 +742,9 @@ button,[role="button"]{touch-action:manipulation}
 .ob.kb .ob-stage{padding-top:12px}
 .ob.kb .obp{padding:10px 14px}
 .ob.kb .obp-cats,.ob.kb .obp-mets,.ob.kb .obp-meta{display:none}
-.ob.kb:not(.ob-gasto1) .obp-lbl,.ob.kb:not(.ob-gasto1) .obp-num{display:none}
-.ob.kb:not(.ob-nombre):not(.ob-gasto1) .ob-preview{display:none}
+.ob.kb.ob-nombre .obp-lbl,.ob.kb.ob-nombre .obp-num,.ob.kb:not(.ob-nombre) .obp-top{display:none}
+.ob.kb:not(.ob-nombre):not(.ob-ing):not(.ob-fijos):not(.ob-gasto1) .ob-preview{display:none}
+.ob.kb.ob-ing .ob-guia,.ob.kb.ob-fijos .ob-guia{display:none}
 
 .conf-sub{display:block;font-size:12.5px;font-weight:600;color:var(--t2);margin:10px 0 6px}
 .conf-lbl+.conf-sub{margin-top:0}
@@ -888,7 +891,7 @@ button,[role="button"]{touch-action:manipulation}
 .ob-err-acciones{display:flex;flex-wrap:wrap;gap:0 20px}
 .ob-err-acciones .cu-link{margin-top:0}
 .cu-prueba{margin:12px 0 0}
-.conf-ro{font-size:15px;font-weight:600;color:var(--t1);padding:2px 0}
+.conf-ro{overflow-wrap:anywhere;font-size:15px;font-weight:600;color:var(--t1);padding:2px 0}
 
 /* ── Paywall: tu app → 7 días gratis → planes ── */
 .pw-lista{list-style:none;background:var(--surf);border:1px solid var(--brd);border-radius:16px;padding:2px 14px}

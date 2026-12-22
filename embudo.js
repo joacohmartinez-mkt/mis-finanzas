@@ -10,7 +10,7 @@ const Embudo=(function(){
   const CLAVE='fin_embudo';  // {id, t0: primera vez, v: pasos que ya llegaron}. "Borrar todo" lo borra: pasa a ser otro celular
   const DIA=864e5;
   // Los mismos que acepta la base. Cualquier otra pantalla ('listo', 'cargando'…) no se cuenta.
-  const PASOS=['abrio','empezo','objetivo','nombre','pais','ingtipo','ing','gastos','metodos','fijos','meta','extras',
+  const PASOS=['abrio','empezo','objetivo','nombre','ing','gastos','metodos','fijos','meta','extras',
     'gasto1','origen','contacto','cuenta','plan','tiempo','planes','pago','activo','volvio_7','entro'];
   let cfg={url:'',anon:''};
   let store=null;try{store=localStorage}catch(e){}

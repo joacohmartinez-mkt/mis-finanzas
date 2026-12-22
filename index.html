@@ -14,23 +14,36 @@
   location.replace('https://chanchi.pages.dev/'+location.search+location.hash);
 })();
 </script>
-<meta name="robots" content="noindex"><!-- en etapa de prueba: que los buscadores no la muestren -->
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Mis finanzas">
 <meta name="theme-color" content="#f0f0ef">
 <title>Mis finanzas</title>
+<meta name="description" content="Anotás un gasto en segundos y Chanchi te muestra en qué se te va la plata y cuánto te queda libre. Hecha en Uruguay.">
+<link rel="canonical" href="https://chanchi.pages.dev/">
+<!-- Lo que se ve al compartir el link por WhatsApp, Instagram y demás. La imagen va con dirección completa: así la piden. -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Chanchi">
+<meta property="og:locale" content="es_UY">
+<meta property="og:url" content="https://chanchi.pages.dev/">
+<meta property="og:title" content="Mirá en qué se te va la plata">
+<meta property="og:description" content="Anotás un gasto en segundos y Chanchi te muestra cuánto te queda libre. Hecha en Uruguay.">
+<meta property="og:image" content="https://chanchi.pages.dev/iconos/compartir.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Chanchi, el chanchito alcancía, con un gasto del súper y lo que te queda libre">
+<meta name="twitter:card" content="summary_large_image">
 <!-- Ícono de Chanchi: pantalla de inicio (iPhone y Android) y pestaña del navegador -->
-<link rel="manifest" href="manifest.webmanifest?v=20261222d">
-<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261222d">
-<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261222d">
+<link rel="manifest" href="manifest.webmanifest?v=20261222e">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261222e">
+<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261222e">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- ?v= obliga al navegador a bajar la versión nueva: cambiarlo en cada cambio de CSS o JS -->
-<link rel="stylesheet" href="estilos.css?v=20261222d">
-<link rel="stylesheet" href="legal.css?v=20261222d">
+<link rel="stylesheet" href="estilos.css?v=20261222e">
+<link rel="stylesheet" href="legal.css?v=20261222e">
 </head>
 <body>
 
@@ -42,7 +55,7 @@
       <span id="mlbl" aria-live="polite"></span>
       <button class="mn-btn" onclick="nextM()" aria-label="Mes siguiente">›</button>
     </div>
-    <span class="rate-badge" id="rate-badge" title="Precio del dólar en tu moneda"></span>
+    <span class="rate-badge" id="rate-badge" title="Precio del dólar en pesos"></span>
   </div>
   <div class="period-bar" id="period-bar">
     <button class="ps-btn" id="ps-sem" onclick="setPeriod('semana')">Semana</button>
@@ -65,10 +78,6 @@
 <div class="ov" id="ov-form" onclick="closeOv(event,'ov-form')">
   <div class="sheet">
     <div class="handle"></div>
-    <div class="edit-bar" id="edit-bar" style="display:none">
-      <span class="edit-lbl">Editando</span>
-      <button class="edit-cancel" onclick="cancelEdit()">✕ Cancelar</button>
-    </div>
     <div class="sheet-hdr">
       <span class="sheet-ttl" id="form-ttl">Nuevo movimiento</span>
       <button class="sheet-close" onclick="closeOv(null,'ov-form')" aria-label="Cerrar">×</button>
@@ -185,20 +194,20 @@
   </div>
 </div>
 
-<script src="config.js?v=20261222d"></script>
-<script src="catalogo.js?v=20261222d"></script>
-<script src="logica.js?v=20261222d"></script>
-<script src="datos.js?v=20261222d"></script>
-<script src="cotiza.js?v=20261222d"></script>
-<script src="app.js?v=20261222d"></script>
-<script src="cuenta.js?v=20261222d"></script>
-<script src="plan.js?v=20261222d"></script>
-<script src="embudo.js?v=20261222d"></script>
-<script src="onboarding.js?v=20261222d"></script>
-<script src="acceso.js?v=20261222d"></script>
-<script src="paywall.js?v=20261222d"></script>
-<script src="instalar.js?v=20261222d"></script>
-<script src="legal.js?v=20261222d"></script>
+<script src="config.js?v=20261222e"></script>
+<script src="catalogo.js?v=20261222e"></script>
+<script src="logica.js?v=20261222e"></script>
+<script src="datos.js?v=20261222e"></script>
+<script src="cotiza.js?v=20261222e"></script>
+<script src="app.js?v=20261222e"></script>
+<script src="cuenta.js?v=20261222e"></script>
+<script src="plan.js?v=20261222e"></script>
+<script src="embudo.js?v=20261222e"></script>
+<script src="onboarding.js?v=20261222e"></script>
+<script src="acceso.js?v=20261222e"></script>
+<script src="paywall.js?v=20261222e"></script>
+<script src="instalar.js?v=20261222e"></script>
+<script src="legal.js?v=20261222e"></script>
 <script>inicio().then(legalInicio)</script>
 </body>
 </html>

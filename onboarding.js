@@ -22,14 +22,13 @@
 
 // La primera vez tiene el gasto de prueba, "cómo nos conociste" y el registro. Al rehacerla, no.
 // La bienvenida es la pantalla de "Empezar" / "Ya tengo cuenta" (acceso.js): no se repite acá.
-const OB_NUEVO=['objetivo','nombre','pais','ingtipo','ing','gastos','metodos','fijos','meta','extras','gasto1','origen','contacto','listo'];
+const OB_NUEVO=['objetivo','nombre','ing','gastos','metodos','fijos','meta','extras','gasto1','origen','contacto','listo'];
 // Al rehacerla no se pide el registro de nuevo: email y celular se cambian desde Más → Perfil y ajustes.
-const OB_REHACER=['objetivo','nombre','pais','ingtipo','ing','gastos','metodos','fijos','meta','extras','listo'];
+const OB_REHACER=['objetivo','nombre','ing','gastos','metodos','fijos','meta','extras','listo'];
 // Preguntas de una sola respuesta: avanzan solas al tocar.
-const OB_AUTO=new Set(['pais','ingtipo','origen']);
+const OB_AUTO=new Set(['origen']);
 // Lo que dice el permiso de promos. Se guarda tal cual junto con el sí o el no y la fecha.
 const OB_TXT_PROMOS='Quiero recibir promos exclusivas y tips de finanzas por email. Me puedo dar de baja cuando quiera.';
-const OB_MONEDAS={UYU:'pesos uruguayos',ARS:'pesos argentinos',MXN:'pesos mexicanos',CLP:'pesos chilenos',COP:'pesos colombianos',PEN:'soles',PYG:'guaraníes',EUR:'euros',USD:'dólares'};
 let OB=null;
 
 function abrirOnboarding(opt){
@@ -43,11 +42,14 @@ function abrirOnboarding(opt){
     if(!(OB.objetivos instanceof Set))OB.objetivos=new Set(OB.objetivo?[OB.objetivo]:[]);
     if(OB.cuotas===undefined)OB.cuotas=true;
     // Borradores de cuando se entraba con código: ese paso ya no existe.
-    const kc=OB.pasos.indexOf('codigo');if(kc>=0){OB.pasos.splice(kc,1);if(OB.i>=kc)OB.i=Math.max(0,OB.i-1);}
+    // Y de cuando preguntaba el país y el tipo de ingreso.
+    ['codigo','pais','ingtipo'].forEach(x=>{const k=OB.pasos.indexOf(x);if(k<0)return;OB.pasos.splice(k,1);if(OB.i>k)OB.i--;});
+    if(!(OB.ingM instanceof Map))OB.ingM=new Map();
+    if(OB.goalCur!=='USD')OB.goalCur='';
     OB.clave='';OB.verClave=false;OB.enviando=false;  // la contraseña nunca se guarda en el borrador
     // Ya creó la cuenta (o completó sus datos): sigue en el plan. Si no, en la pregunta donde estaba; sin sesión, nunca más allá de crear la cuenta.
     const ses=Cuenta.sesion(),mia=!!ses&&ses.user.email===Cuenta.emailNorm(OB.email),ko=OB.pasos.indexOf('contacto');
-    if(ko>=0&&mia&&OB.i>=ko&&telNorm(OB.tel,OB.pais)){OB.contactoOk=true;OB.i=OB.pasos.length-1;}
+    if(ko>=0&&mia&&OB.i>=ko&&telNorm(OB.tel)){OB.contactoOk=true;OB.i=OB.pasos.length-1;}
     else if(ko>=0)OB.i=Math.min(OB.i,ko);
     OB.dir=1;OB.otra=null;
     document.getElementById('ob').hidden=false;document.getElementById('app').hidden=true;
@@ -70,8 +72,10 @@ function abrirOnboarding(opt){
     objetivos:new Set(base.objetivos&&base.objetivos.length?base.objetivos:base.objetivo?[base.objetivo]:[]),deudasAuto:false,origen:'',
     gVis:null,verTodas:false,  // gastos: las que se ven sin tocar "Ver las otras"
     cuotas:base.cuotas!==false,  // con crédito, al anotar se elige en cuántas cuotas
-    nombre:base.nombre||'',pais:base.pais,paisElegido:rehacer,ingresoTipo:base.ingresoTipo||'f',ingTocado:rehacer,tipoElegido:rehacer,
-    gastos:new Set(act(base.catsE)),ing:new Set(act(base.catsI)),met:new Set(base.metodos.map(m=>m.k)),
+    nombre:base.nombre||'',
+    gastos:new Set(act(base.catsE)),
+    ing:new Set(rehacer?act(base.catsI):SUG_INGRESOS.filter(c=>c.d).map(c=>c.k)),ingM:new Map(),  // de dónde le entra, y cuánto este mes (opcional)
+    met:new Set(base.metodos.map(m=>m.k)),
     // Lo propio que no está en el catálogo (lo que la persona agregó con "+ Otra").
     extraE:base.catsE.filter(c=>!SUG_GASTOS.some(s=>s.k===c.k)).map(c=>({k:c.k,i:c.i})),
     extraI:base.catsI.filter(c=>!SUG_INGRESOS.some(s=>s.k===c.k)).map(c=>({k:c.k,i:c.i})),
@@ -136,28 +140,31 @@ function obPuedeSeguir(){
   if(p==='metodos')return OB.met.size>0;
   if(p==='gasto1')return obNum(OB.gasto.monto)>0&&!!OB.gasto.cat;
   // Los tres son obligatorios. Si ya entró a su cuenta (rehace la app), la contraseña no se pide.
-  if(p==='contacto')return emailOk(OB.email)&&!!telNorm(OB.tel,OB.pais)&&(!!Cuenta.sesion()||Cuenta.claveOk(OB.clave));
+  if(p==='contacto')return emailOk(OB.email)&&!!telNorm(OB.tel)&&(!!Cuenta.sesion()||Cuenta.claveOk(OB.clave));
   return true;
 }
 
 // ── Datos de cada pantalla ──
 function obSugGastos(){return SUG_GASTOS.map(s=>({k:s.k,i:s.i})).concat(OB.extraE)}
 function obSugIng(){return SUG_INGRESOS.map(s=>({k:s.k,i:s.i})).concat(OB.extraI)}
-function obSugMet(){return metodosDe(OB.pais).map(s=>({k:s.k,i:s.i})).concat(OB.extraM.filter(m=>!metodosDe(OB.pais).some(s=>s.k===m.k)))}
+function obSugMet(){return SUG_METODOS.map(s=>({k:s.k,i:s.i})).concat(OB.extraM.filter(m=>!SUG_METODOS.some(s=>s.k===m.k)))}
 function obCatsElegidas(){return obSugGastos().filter(c=>OB.gastos.has(c.k))}
 function obFijosSug(){
   const ya=new Set(OB.rehacer?S.fijos.map(f=>f.nombre.toLowerCase()):[]);
-  return fijosDe(OB.pais).filter(f=>!ya.has(f.n.toLowerCase()));
+  return SUG_FIJOS.filter(f=>!ya.has(f.n.toLowerCase()));
 }
 function obToggle(set,k){if(set.has(k))set.delete(k);else set.add(k);}
 function obNum(v){return montoDe(v)}
-function obGoalCur(){const pa=paisDe(OB.pais);return OB.goalCur||pa.cur}
-function obMetas(){return obGoalCur()==='USD'?[25,50,100,200]:metasDe(OB.pais)}
-// Montos en la moneda del país elegido (todavía no existe CUR: se arma al terminar).
+function obGoalCur(){return OB.goalCur||PAIS.cur}
+// Lo que le entra este mes, sumando cada origen marcado. Al rehacer la app no se pregunta: ya lo anotó.
+function obIngresos(){return OB.rehacer?0:[...OB.ing].reduce((a,k)=>a+obNum(OB.ingM.get(k)),0)}
+// Lo que le queda libre con lo que respondió hasta ahora: la misma cuenta que margenActual(). null = no dijo cuánto le entra.
+function obLibre(){const i=obIngresos();return i>0?i-(OB.gastoOk?obNum(OB.gasto.monto):0)-[...OB.fijos.values()].reduce((a,v)=>a+obNum(v),0):null}
+function obMetas(){return obGoalCur()==='USD'?[25,50,100,200]:metasSug()}
+// Todavía no existe CUR: se arma al terminar.
 function obPlata(n,cur){
-  const pa=paisDe(OB.pais),c=cur||pa.cur;
-  const sym=c==='USD'?'US$':pa.sym,loc=c==='USD'?'en-US':pa.loc;
-  return sym+'\u202f'+Math.round(n).toLocaleString(loc);
+  const usd=(cur||PAIS.cur)==='USD',sym=usd?'US$':PAIS.sym,loc=usd?'en-US':PAIS.loc;
+  return(n<0?'−':'')+sym+'\u202f'+Math.abs(Math.round(n)).toLocaleString(loc);
 }
 
 // ── Acciones ──
@@ -174,20 +181,8 @@ function obObjetivo(id){
 }
 function obVerTodas(){OB.verTodas=true;obRender(true);}
 function obNombre(v){OB.nombre=String(v||'').slice(0,30);obPreview();obCta();}
-function obPais(id){
-  const antes=OB.pais;OB.pais=id;OB.paisElegido=true;
-  // Métodos que no existen en el país nuevo se sacan; los propios quedan.
-  if(antes!==id){OB.met.forEach(k=>{if(!obSugMet().some(m=>m.k===k))OB.met.delete(k)});if(OB.goalCur!=='USD'){OB.goal='';OB.goalOtro=false;}}
-  if(!OB.met.size)metodosDe(id).filter(m=>m.d).forEach(m=>OB.met.add(m.k));
-  obRender(true);obAuto();
-}
-function obIngTipo(t){
-  OB.ingresoTipo=t;OB.tipoElegido=true;
-  if(!OB.ingTocado){OB.ing=new Set(ingresosSugeridos(t));}
-  obRender(true);obAuto();
-}
 function obTap(lista,k){
-  if(lista==='ing'){obToggle(OB.ing,k);OB.ingTocado=true;}
+  if(lista==='ing')obToggle(OB.ing,k);
   else if(lista==='gastos')obToggle(OB.gastos,k);
   else if(lista==='met')obToggle(OB.met,k);
   else if(lista==='fijos'){if(OB.fijos.has(k))OB.fijos.delete(k);else OB.fijos.set(k,'');}
@@ -195,7 +190,8 @@ function obTap(lista,k){
   // El monto del fijo que marcó aparece abajo de la lista: se lleva a la vista.
   if(lista==='fijos'&&OB.fijos.has(k)){const i=[...document.querySelectorAll('.ob-monto')].find(x=>x.firstElementChild.textContent===k);if(i)i.scrollIntoView({block:'nearest'});}
 }
-function obFijoMonto(n,v){if(OB.fijos.has(n))OB.fijos.set(n,v);}
+function obFijoMonto(n,v){if(OB.fijos.has(n))OB.fijos.set(n,v);obPreview();}
+function obIngMonto(k,v){OB.ingM.set(k,v);obPreview();obCta();}
 function obOtra(lista){OB.otra=lista;obRender(true);setTimeout(()=>{const i=document.getElementById('ob-otra-n');if(i)i.focus()},50);}
 function obOtraOk(){
   const lista=OB.otra,ni=document.getElementById('ob-otra-n'),ii=document.getElementById('ob-otra-i');
@@ -208,7 +204,6 @@ function obOtraOk(){
   if(!ya)(lista==='gastos'?OB.extraE:lista==='ing'?OB.extraI:OB.extraM).push({k:n,i:ic});
   if(lista==='gastos'&&OB.gVis)OB.gVis.add(k);
   (lista==='gastos'?OB.gastos:lista==='ing'?OB.ing:OB.met).add(k);
-  if(lista==='ing')OB.ingTocado=true;
   OB.otra=null;obRender(true);
 }
 // Meta
@@ -249,7 +244,7 @@ function obErr(c,mostrar){
   let msg='';
   if(mostrar){
     if(c==='email'&&OB.email&&!emailOk(OB.email))msg='Revisá el email: tiene que ser como nombre@gmail.com';
-    if(c==='tel'&&(OB.tel.trim()||mostrar==='todo'))msg=telFalta(OB.tel,OB.pais);
+    if(c==='tel'&&(OB.tel.trim()||mostrar==='todo'))msg=telFalta(OB.tel);
     if(c==='email'&&!OB.email&&mostrar==='todo')msg='Falta tu email.';
     if(c==='clave'&&(OB.clave||mostrar==='todo'))msg=Cuenta.claveFalta(OB.clave);
   }
@@ -270,7 +265,7 @@ function obContactoListo(){
   if(!obPuedeSeguir()){
     // Dice qué falta y lleva al primer campo con problema.
     obErr('email','todo');obErr('tel','todo');obErr('clave','todo');
-    const f=!emailOk(OB.email)?'ob-email':!telNorm(OB.tel,OB.pais)?'ob-tel':'ob-clave',i=document.getElementById(f);if(i)i.focus();return;
+    const f=!emailOk(OB.email)?'ob-email':!telNorm(OB.tel)?'ob-tel':'ob-clave',i=document.getElementById(f);if(i)i.focus();return;
   }
   // Ya está en su cuenta (volvió atrás desde el final, o rehace la app): no se crea otra.
   const ses=Cuenta.sesion();
@@ -282,7 +277,7 @@ function obContactoListo(){
 async function obCrearCuenta(){
   const email=Cuenta.emailNorm(OB.email);
   OB.enviando=true;obCta();obErrEnvio('');
-  let r=await Cuenta.registrar(email,OB.clave,{nombre:OB.nombre.trim(),telefono:telNorm(OB.tel,OB.pais),pais:OB.pais,promos:OB.promos,promos_texto:OB_TXT_PROMOS,...legalAceptado()});
+  let r=await Cuenta.registrar(email,OB.clave,{nombre:OB.nombre.trim(),telefono:telNorm(OB.tel),pais:PAIS.id,promos:OB.promos,promos_texto:OB_TXT_PROMOS,...legalAceptado()});
   let yaTenia=false;
   if(!r.ok&&r.error.tipo==='ya_existe'){
     const e=await Cuenta.entrar(email,OB.clave);
@@ -337,16 +332,15 @@ const CHANCHI=`<svg viewBox="0 0 80 64" aria-hidden="true">
 
 // Lo que dice Chanchi en cada paso: una reacción a la respuesta anterior (opcional), la pregunta y una ayuda.
 function obGuia(p){
-  const pa=paisDe(OB.pais),nom=OB.nombre.trim(),objs=OB.objetivos,obj=[...objs][0];
+  const nom=OB.nombre.trim(),objs=OB.objetivos,obj=[...objs][0];
   switch(p){
   case 'objetivo':return{d:OB.rehacer?'':'Hola, soy Chanchi. Te armo la app en un par de minutos.',q:'¿Qué querés lograr con tu plata?',s:'Marcá todas las que quieras.'};
   case 'nombre':return{d:objs.size>1?'Buenísimo, vamos con todo eso.':{donde:'Vamos a encontrar en qué se te va.',finmes:'Vamos a que llegues a fin de mes más tranqui.',ahorro:'Ahorrar, buenísimo. Vamos a que te quede algo cada mes.',deudas:'Salir de deudas se puede. Vamos de a poco.',orden:'Ordenarse es el primer paso. Arranquemos.'}[obj],q:'¿Cómo te llamás?',s:'Así se va a llamar tu app.'};
-  case 'pais':return{d:nom?'Un gusto, '+nom+'.':'',q:'¿Dónde vivís?',s:'Para mostrarte todo en tu moneda.'};
-  case 'ingtipo':return{d:OB.paisElegido?'Todo en '+(OB_MONEDAS[pa.cur]||pa.cur)+'.'+(OB.pais==='UY'?'':' Por ahora el plan se paga solo con Mercado Pago de Uruguay.'):'',q:'¿Cómo te entra la plata?',s:'Así te sugiero tus ingresos y no tenés que escribirlos.'};
-  case 'ing':return{d:OB.tipoElegido?{f:'Ingresos fijos: eso ayuda a planificar.',v:'Si cambia cada mes, igual vas a ver cuánto te queda libre.',fv:'Un poco de cada uno: te sugiero los dos tipos.'}[OB.ingresoTipo]:'',q:'¿De dónde viene?',s:'Las que marques te quedan a un toque cuando anotes un ingreso.'};
+  case 'ing':return OB.rehacer?{q:'¿De dónde te entra la plata?',s:'Las que marques te quedan a un toque cuando anotes un ingreso.'}
+    :{d:nom?'Un gusto, '+nom+'.':'',q:'¿Cuánto te entra este mes?',s:'Así desde hoy te digo cuánto te queda libre. Si preferís, lo anotás después.'};
   case 'gastos':return{d:objs.has('donde')?'Esta es la clave para ver en qué se te va.':'',q:'¿En qué se te va la plata?',s:'Ya marqué lo más común. Así anotás cada gasto en dos toques.'};
   case 'metodos':return{q:'¿Cómo pagás?',s:OB.met.size===1?'Con uno solo, la app ni te lo va a preguntar.':'Así ves cuánto se fue por cada uno.'};
-  case 'fijos':return{d:objs.has('finmes')?'Esto es lo que más ayuda a llegar a fin de mes.':'',q:'¿Qué pagás todos los meses?',s:'Así te aviso qué te falta pagar. El monto es opcional.'};
+  case 'fijos':return{d:objs.has('finmes')?'Esto es lo que más ayuda a llegar a fin de mes.':OB.rehacer?'':'¡Vas por la mitad! Ya casi está.',q:'¿Qué pagás todos los meses?',s:'Te aviso qué falta pagar y, si ponés el monto, cuánto te queda libre.'};
   case 'meta':return{d:objs.has('ahorro')?'Tu objetivo es ahorrar: pongámosle un número.':objs.has('deudas')?'Si ahora toca pagar deudas, la podés dejar para después.':'',q:'¿Cuánto querés ahorrar por mes?',s:'Mejor una meta chica que se cumpla. La cambiás cuando quieras.'};
   case 'extras':return{q:'Dos cosas más',s:'Las cambiás cuando quieras desde Más.'};
   case 'gasto1':return{d:'Tu app ya está casi lista.',q:'Probemos: ¿cuánto fue tu último gasto?',s:'Aunque sea un café. Así ves cómo funciona.'};
@@ -382,14 +376,20 @@ function obOtraUI(lista,tipo){
   if(OB.otra!==lista)return `<button type="button" class="${tipo==='tile'?'ob-tile ob-tile-add':'ob-chip ob-chip-add'}" onclick="obOtra('${lista}')"><span class="ob-tile-i" aria-hidden="true">＋</span><span class="ob-tile-n">${lista==='met'?'Otro':'Otra'}</span></button>`;
   return `<div class="ob-otra"><input id="ob-otra-i" class="ob-otra-i" placeholder="${lista==='met'?'💳':'🏷️'}" aria-label="Ícono (opcional)"><input id="ob-otra-n" class="ob-otra-n" placeholder="${lista==='met'?'Cómo pagás':'Nombre'}" aria-label="Nombre" maxlength="28" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();obOtraOk()}"><button type="button" class="ob-otra-ok" onclick="obOtraOk()">Sumar</button></div>`;
 }
+// Una fila por cada cosa marcada, con su monto opcional: los ingresos del mes y los gastos fijos.
+function obMontosHTML(id,filas){
+  return `<div class="ob-montos ob-montos-${id}">${filas.map((f,i)=>`<label class="ob-monto" for="ob-${id}-${i}"><span>${f.i?`<span aria-hidden="true">${f.i}</span> `:''}${esc(f.n)}</span><span class="ob-monto-in"><span class="ob-monto-cur">${PAIS.sym}</span><input id="ob-${id}-${i}" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="opcional" value="${esc(f.v)}" oninput="this.value=this.value.replace(/[^\\d.,]/g,'');${id==='ing'?'obIngMonto':'obFijoMonto'}('${ja(f.n)}',this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></span></label>`).join('')}</div>`;
+}
 function obPantalla(){
-  const p=obPaso(),pa=paisDe(OB.pais),nom=OB.nombre.trim();
+  const p=obPaso(),nom=OB.nombre.trim();
   switch(p){
   case 'objetivo':return obGuiaHTML(p)+`<div class="ob-opts ob-opts-sm" role="group" aria-labelledby="ob-q">${OBJETIVOS.map(o=>{const on=OB.objetivos.has(o.id);return `<button type="button" class="ob-opt ob-opt-multi${on?' on':''}" aria-pressed="${on}" onclick="obObjetivo('${o.id}')"><span class="ob-opt-i" aria-hidden="true">${o.i}</span><span class="ob-opt-t">${esc(o.n)}</span><span class="ob-ck-box" aria-hidden="true"></span></button>`}).join('')}</div>`;
   case 'nombre':return obGuiaHTML(p)+`<input id="ob-nombre" class="ob-input" value="${esc(OB.nombre)}" maxlength="30" placeholder="Tu nombre" autocomplete="given-name" autocapitalize="words" enterkeyhint="next" aria-labelledby="ob-q" oninput="obNombre(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();obSeguir()}">`;
-  case 'pais':return obGuiaHTML(p)+`<div class="ob-grid ob-grid-3">${PAISES.map(x=>`<button type="button" class="ob-tile${OB.paisElegido&&OB.pais===x.id?' on':''}" aria-pressed="${OB.paisElegido&&OB.pais===x.id}" onclick="obPais('${x.id}')"><span class="ob-tile-i" aria-hidden="true">${x.f}</span><span class="ob-tile-n">${esc(x.n)}</span><span class="ob-tile-s">${x.cur}</span></button>`).join('')}</div>`;
-  case 'ingtipo':return obGuiaHTML(p)+`<div class="ob-opts">${TIPOS_INGRESO.map(t=>`<button type="button" class="ob-opt${OB.ingresoTipo===t.id&&OB.tipoElegido?' on':''}" aria-pressed="${OB.ingresoTipo===t.id&&OB.tipoElegido}" onclick="obIngTipo('${t.id}')"><span class="ob-opt-i" aria-hidden="true">${t.i}</span><span class="ob-opt-t">${t.n}</span><span class="ob-opt-s">${t.s}</span></button>`).join('')}</div>`;
-  case 'ing':return obGuiaHTML(p)+`<div class="ob-chips">${obSugIng().map(c=>obChip('ing',c,OB.ing.has(c.k))).join('')}${obOtraUI('ing','chip')}</div>`;
+  case 'ing':{
+    const sel=OB.rehacer?[]:obSugIng().filter(c=>OB.ing.has(c.k));
+    return obGuiaHTML(p)+(sel.length?obMontosHTML('ing',sel.map(c=>({n:c.k,i:c.i,v:OB.ingM.get(c.k)||''}))):'')+
+      `${OB.rehacer?'':'<div class="ob-lbl" id="ob-ing-lbl">¿De dónde viene?</div>'}<div class="ob-chips" role="group" aria-labelledby="${OB.rehacer?'ob-q':'ob-ing-lbl'}">${obSugIng().map(c=>obChip('ing',c,OB.ing.has(c.k))).join('')}${obOtraUI('ing','chip')}</div>`;
+  }
   case 'gastos':{
     // Lista para tildar: se ven las más comunes y lo ya elegido; el resto, a un toque.
     // Lo que se ve queda fijo mientras se tilda, así nada salta de lugar.
@@ -407,14 +407,14 @@ function obPantalla(){
     const sug=obFijosSug(),sel=sug.filter(f=>OB.fijos.has(f.n));
     return obGuiaHTML(p)+`${OB.rehacer&&S.fijos.length?`<p class="ob-note">Los ${S.fijos.length} que ya tenés siguen en Más → Gastos fijos.</p>`:''}
       <div class="ob-chips">${sug.map(f=>obChip('fijos',{k:f.n,i:''},OB.fijos.has(f.n))).join('')}</div>
-      ${sel.length?`<div class="ob-montos">${sel.map((f,i)=>`<label class="ob-monto" for="ob-fm-${i}"><span>${esc(f.n)}</span><span class="ob-monto-in"><span class="ob-monto-cur">${esc(pa.sym)}</span><input id="ob-fm-${i}" type="text" inputmode="decimal" placeholder="opcional" value="${esc(OB.fijos.get(f.n))}" oninput="this.value=this.value.replace(/[^\\d.,]/g,'');obFijoMonto('${ja(f.n)}',this.value)"></span></label>`).join('')}</div>`:''}`;
+      ${sel.length?obMontosHTML('fijo',sel.map(f=>({n:f.n,v:OB.fijos.get(f.n)}))):''}`;
   }
   case 'meta':{
     const cur=obGoalCur(),metas=obMetas(),g=Number(OB.goal)||0;
-    return obGuiaHTML(p)+`${pa.cur==='USD'?'':`<div class="seg ob-seg" role="group" aria-label="Moneda de la meta">${[pa.cur,'USD'].map(c=>`<button type="button" class="seg-b${cur===c?' on':''}" aria-pressed="${cur===c}" onclick="obMetaCur('${c}')">${c==='USD'?'En dólares':'En '+esc(OB_MONEDAS[c]||c)}</button>`).join('')}</div>`}
+    return obGuiaHTML(p)+`<div class="seg ob-seg" role="group" aria-label="Moneda de la meta">${[PAIS.cur,'USD'].map(c=>`<button type="button" class="seg-b${cur===c?' on':''}" aria-pressed="${cur===c}" onclick="obMetaCur('${c}')">${c==='USD'?'En dólares':'En pesos'}</button>`).join('')}</div>
       <div class="ob-metas">${metas.map(n=>`<button type="button" class="ob-mchip${!OB.goalOtro&&g===n?' on':''}" aria-pressed="${!OB.goalOtro&&g===n}" onclick="obMeta(${n})">${esc(obPlata(n,cur))}</button>`).join('')}
         <button type="button" class="ob-mchip ob-mchip-otro${OB.goalOtro?' on':''}" aria-pressed="${OB.goalOtro}" onclick="obMetaOtro()">Otro monto</button></div>
-      ${OB.goalOtro?`<label class="ob-goal-in" for="ob-goal"><span class="ob-goal-cur">${esc(cur==='USD'?'US$':pa.sym)}</span><input id="ob-goal" type="text" inputmode="numeric" placeholder="0" value="${esc(OB.goal)}" aria-label="Cuánto por mes" oninput="obGoalInput(this.value);this.value=OB.goal" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label>`:''}
+      ${OB.goalOtro?`<label class="ob-goal-in" for="ob-goal"><span class="ob-goal-cur">${cur==='USD'?'US$':PAIS.sym}</span><input id="ob-goal" type="text" inputmode="numeric" placeholder="0" value="${esc(OB.goal)}" aria-label="Cuánto por mes" oninput="obGoalInput(this.value);this.value=OB.goal" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label>`:''}
       ${g>0||OB.goalOtro?`<button type="button" class="ob-link" onclick="obMetaNo()">Todavía no sé</button>`:''}`;
   }
   case 'extras':return obGuiaHTML(p)+`<div class="ob-extras-list">
@@ -424,7 +424,7 @@ function obPantalla(){
   case 'gasto1':{
     const cats=obCatsElegidas();
     if(!OB.gasto.cat||!cats.some(c=>c.k===OB.gasto.cat))OB.gasto.cat=cats.length?cats[0].k:'';
-    return obGuiaHTML(p)+`<label class="ob-plata" for="ob-g-monto"><span class="ob-plata-cur">${esc(pa.sym)}</span><input id="ob-g-monto" type="text" inputmode="decimal" placeholder="0" value="${esc(OB.gasto.monto)}" aria-label="Cuánto gastaste" autocomplete="off" enterkeyhint="done" oninput="obGastoMonto(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label>
+    return obGuiaHTML(p)+`<label class="ob-plata" for="ob-g-monto"><span class="ob-plata-cur">${PAIS.sym}</span><input id="ob-g-monto" type="text" inputmode="decimal" placeholder="0" value="${esc(OB.gasto.monto)}" aria-label="Cuánto gastaste" autocomplete="off" enterkeyhint="done" oninput="obGastoMonto(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label>
       <div class="ob-lbl" id="ob-g-cat-lbl">¿En qué?</div>
       <div class="ob-chips" role="group" aria-labelledby="ob-g-cat-lbl">${cats.map(c=>`<button type="button" class="ob-chip${OB.gasto.cat===c.k?' on':''}" aria-pressed="${OB.gasto.cat===c.k}" onclick="obGastoCat('${ja(c.k)}')"><span aria-hidden="true">${c.i}</span> ${esc(c.k)}</button>`).join('')}</div>`;
   }
@@ -437,7 +437,7 @@ function obPantalla(){
       <input id="ob-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="username"${ses?' readonly aria-readonly="true"':''} autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="nombre@gmail.com" value="${esc(OB.email)}" aria-describedby="ob-email-err" oninput="obEmail(this.value)" onblur="obErr('email',true)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('ob-tel').focus()}">
       <div class="ob-err" id="ob-email-err" role="alert"></div>
       <label class="ob-lbl" for="ob-tel">Celular</label>
-      <div class="ob-tel">${pa.tel?`<span class="ob-tel-pre" aria-hidden="true">${pa.f} +${pa.tel}</span>`:''}<input id="ob-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="${pa.tel?'tel-national':'tel'}" enterkeyhint="next" placeholder="${pa.tel?'099 123 456':'+ código y número'}" value="${esc(OB.tel)}" aria-describedby="ob-tel-err" oninput="obTel(this.value)" onblur="obErr('tel',true)" onkeydown="if(event.key==='Enter'){event.preventDefault();const c=document.getElementById('ob-clave');if(c)c.focus();else obContactoListo();}"></div>
+      <div class="ob-tel"><span class="ob-tel-pre" aria-hidden="true">🇺🇾 +598</span><input id="ob-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="099 123 456" value="${esc(OB.tel)}" aria-describedby="ob-tel-err" oninput="obTel(this.value)" onblur="obErr('tel',true)" onkeydown="if(event.key==='Enter'){event.preventDefault();const c=document.getElementById('ob-clave');if(c)c.focus();else obContactoListo();}"></div>
       <div class="ob-err" id="ob-tel-err" role="alert"></div>
       ${ses?'':claveCampoHTML('ob-clave',OB.clave,OB.verClave,'new-password','obClave(this.value)',"obErr('clave',true)","obContactoListo()")}
       <label class="ob-sw ob-sw-promo" for="ob-promos"><span class="ob-sw-txt"><span class="ob-sw-t">Quiero recibir promos exclusivas y tips de finanzas por email</span><span class="ob-sw-s">Te das de baja cuando quieras.</span></span><input type="checkbox" role="switch" class="sw" id="ob-promos"${OB.promos?' checked':''} onchange="OB.promos=this.checked"></label>
@@ -465,19 +465,20 @@ function obPreview(){
   // En la primera pregunta todavía no hay nada armado: la tarjeta aparece desde el nombre.
   if(p==='objetivo'){el.hidden=true;return;}
   el.hidden=false;
-  const pa=paisDe(OB.pais),nom=OB.nombre.trim();
+  const nom=OB.nombre.trim();
   const cats=obCatsElegidas();
   const mets=obSugMet().filter(m=>OB.met.has(m.k));
   const nuevo=k=>{const n=!OB.visto.has(k);OB.visto.add(k);return n?' pop':''};
   const MAX=8;  // una sola fila: lo que no entra se resume en +N (la tarjeta no cambia de alto al tocar)
-  // Desde el gasto de prueba, el número grande pasa a ser "Gastos del mes" y se mueve mientras se escribe.
-  const g=obNum(OB.gasto.monto),verGasto=p==='gasto1'||(OB.gastoOk&&obYa('gasto1'));
-  const gc=verGasto&&g>0?cats.find(c=>c.k===OB.gasto.cat):null;
+  // El número grande: lo que le queda libre, que se mueve con cada monto. Si no dijo cuánto le entra, desde el gasto de prueba son los gastos.
+  const g=obNum(OB.gasto.monto),enGasto=p==='gasto1'||(OB.gastoOk&&obYa('gasto1')),ing=obIngresos();
+  const libre=ing>0?obLibre()-(p==='gasto1'&&!OB.gastoOk?g:0):0,verGasto=enGasto&&!ing;
+  const gc=enGasto&&g>0?cats.find(c=>c.k===OB.gasto.cat):null;
   const meta=Number(OB.goal)||0;
   el.innerHTML=`<div class="obp${p==='listo'?' obp-big':''}">
-    <div class="obp-top"><span class="obp-name">${esc(nom?'Finanzas · '+nom:'Tu app')}</span>${OB.paisElegido?`<span class="obp-cur${nuevo('cur:'+pa.cur)}">${pa.f} ${pa.cur}</span>`:''}</div>
-    <div class="obp-lbl">${verGasto?'Gastos del mes':'Saldo del mes'}</div>
-    <div class="obp-num${OB.paisElegido?'':' obp-ph'}${verGasto?' gasto':''}">${OB.paisElegido?(gc?`<span class="obp-gi" aria-hidden="true">${gc.i}</span> `:'')+esc(obPlata(verGasto?g:0)):'—'}</div>
+    <div class="obp-top"><span class="obp-name">${esc(nom?'Finanzas · '+nom:'Tu app')}</span></div>
+    <div class="obp-lbl">${verGasto?'Gastos del mes':ing?'Te queda libre este mes':'Saldo del mes'}</div>
+    <div class="obp-num${verGasto?' gasto':libre<0?' neg':''}">${gc?`<span class="obp-gi" aria-hidden="true">${gc.i}</span> `:''}${esc(obPlata(verGasto?g:libre))}</div>
     ${meta>0&&obYa('meta')?`<div class="obp-meta${nuevo('meta:'+meta+obGoalCur())}">🎯 Meta: ahorrar ${esc(obPlata(meta,obGoalCur()))} por mes</div>`:''}
     ${cats.length&&obYa('gastos')?`<div class="obp-cats">${cats.slice(0,cats.length>MAX?MAX-1:MAX).map(c=>`<span class="obp-cat${nuevo('e:'+c.k)}" title="${esc(c.k)}">${c.i}</span>`).join('')}${cats.length>MAX?`<span class="obp-more">+${cats.length-MAX+1}</span>`:''}</div>`:''}
     ${mets.length&&obYa('metodos')?`<div class="obp-mets">${mets.map(m=>`<span class="obp-met${nuevo('m:'+m.k)}">${m.i} ${esc(m.k)}</span>`).join('')}</div>`:''}
@@ -512,8 +513,6 @@ function obRender(mismaPantalla){
   st.scrollTop=y;
   obPreview();
   obCta();
-  // A mitad de camino Chanchi aparece un momento para dar ánimo (una sola vez, no al rehacerla).
-  if(!mismaPantalla&&OB.dir>0&&!OB.rehacer&&!OB.mitad&&k===Math.ceil(n/2)){OB.mitad=true;chanchiPop('¡Vas por la mitad! Ya casi está.');}
   if(!mismaPantalla){
     const f=document.getElementById('ob-nombre');
     if(f&&p==='nombre')setTimeout(()=>f.focus(),80);
@@ -532,7 +531,8 @@ function obCta(){
   if(p==='objetivo'){t=ok?'Seguir':'Elegí al menos una';if(!OB.rehacer&&OB.pasos.includes('contacto')){a='Saltar y crear mi cuenta';afn=obSaltar;}}
   else if(p==='nombre')t=OB.nombre.trim()?'Seguir':'Seguir sin nombre';
   else if(p==='gastos')t=ok?'Seguir con '+OB.gastos.size+(OB.gastos.size===1?' categoría':' categorías'):'Elegí al menos una';
-  else if(p==='ing'||p==='metodos')t=ok?'Seguir':'Elegí al menos '+(p==='ing'?'una':'uno');
+  else if(p==='ing')t=!ok?'Elegí al menos una':OB.rehacer||obIngresos()?'Seguir':'Lo anoto después';
+  else if(p==='metodos')t=ok?'Seguir':'Elegí al menos uno';
   else if(p==='fijos')t=OB.fijos.size?'Seguir':'No tengo fijos, seguir';
   else if(p==='meta')t=Number(OB.goal)>0?'Seguir':'Seguir sin meta';
   else if(p==='origen'){t='Prefiero no decir';fn=()=>{if(!obListo())return;OB.origen='';obIr(1);};}
@@ -569,7 +569,7 @@ function obContacto(prev){
   const antes=prev&&prev.contacto,ahora=new Date().toISOString();
   const cambioPromos=!antes||!!antes.promos!==OB.promos;
   return{
-    email:OB.email.trim().toLowerCase(),tel:telNorm(OB.tel,OB.pais),
+    email:OB.email.trim().toLowerCase(),tel:telNorm(OB.tel),
     // El permiso de promos se guarda con el texto que se mostró y cuándo se respondió.
     promos:OB.promos,promosTexto:OB_TXT_PROMOS,promosFecha:cambioPromos?ahora:antes.promosFecha,
     fecha:antes&&antes.fecha||ahora,via:'registro',
@@ -577,20 +577,21 @@ function obContacto(prev){
 }
 async function obTerminar(){
   if(OB._fin)return;OB._fin=true;
-  const pa=paisDe(OB.pais),prev=OB.rehacer?P:null;
+  const prev=OB.rehacer?P:null;
   const metodos=obSugMet().filter(m=>OB.met.has(m.k)).map(m=>({k:m.k,i:m.i}));
   // Cada fijo necesita su categoría: si no la eligió, se suma sola (con su ícono del catálogo).
   const fijos=obFijosSug().filter(f=>OB.fijos.has(f.n));
   const catsSel=new Set(OB.gastos);fijos.forEach(f=>catsSel.add(f.cat));
   let catsE=obArmarCats(prev?prev.catsE:[],obSugGastos(),catsSel);
   fijos.forEach(f=>{if(!catsE.some(c=>c.k===f.cat))catsE.push({k:f.cat,i:(SUG_GASTOS.find(s=>s.k===f.cat)||{i:'📌'}).i,c:CAT_PAL[catsE.length%CAT_PAL.length]});});
+  if(!prev)OB.ing.add('Otros');  // siempre hay dónde anotar lo que no entra en ninguna
   const catsI=obArmarCats(prev?prev.catsI:[],obSugIng(),OB.ing);
   const gAmt=Number(OB.goal)||0;
   P=Object.assign({},prev||{},{
-    v:1,nombre:OB.nombre.trim(),pais:pa.id,ingresoTipo:OB.ingresoTipo,objetivo:[...OB.objetivos][0]||'',objetivos:[...OB.objetivos],cuotas:OB.cuotas,
+    v:1,nombre:OB.nombre.trim(),pais:PAIS.id,objetivo:[...OB.objetivos][0]||'',objetivos:[...OB.objetivos],cuotas:OB.cuotas,
     catsE,catsI,metodos,
     modulos:Object.assign({},prev&&prev.modulos,{inv:OB.inv}),
-    goal:{amt:gAmt,cur:OB.goalCur||pa.cur},
+    goal:{amt:gAmt,cur:obGoalCur()},
     hideBal:OB.hideBal,onboarded:true,
     contacto:obContacto(prev),
   });
@@ -603,13 +604,15 @@ async function obTerminar(){
   guardarPerfil();
   aplicarPerfil();
   fijos.forEach((f,i)=>apiSetFijo({id:'f'+Date.now().toString(36)+i,nombre:f.n,categoria:f.cat,monto:montoDe(OB.fijos.get(f.n)),dia:null,clave:f.clave,metodo:metodos[0].k}));
-  // El gasto de prueba se guarda una sola vez, acá, cuando ya existen el perfil y la moneda.
-  const g=obNum(OB.gasto.monto);
-  if(!prev&&OB.gastoOk&&g>0&&OB.gasto.cat){
-    const fecha=todayS(),{m,y}=mFrom(fecha);
-    const mov={id:Date.now()+Math.random().toString(36).slice(2,5),fecha,tipo:'EGRESO',categoria:OB.gasto.cat,motivo:OB.gasto.cat,monto:g,moneda:CUR.code,metodo:metodos[0].k,nota:''};
-    await af({action:'add',...mov,month:m,year:y});
-    const oc=lc(m,y);if(oc){oc.push(mov);sc(oc,m,y);}
+  // Lo que le entra este mes y el gasto de prueba se guardan una sola vez, acá, cuando ya existen el perfil y la moneda.
+  if(!prev){
+    const fecha=todayS(),{m,y}=mFrom(fecha),movs=[...OB.ing].map(k=>({tipo:'INGRESO',categoria:k,monto:obNum(OB.ingM.get(k))}));
+    if(OB.gastoOk&&OB.gasto.cat)movs.push({tipo:'EGRESO',categoria:OB.gasto.cat,monto:obNum(OB.gasto.monto)});
+    for(const x of movs.filter(x=>x.monto>0)){
+      const mov=Object.assign({id:Date.now()+Math.random().toString(36).slice(2,5),fecha,motivo:x.categoria,moneda:CUR.code,metodo:metodos[0].k,nota:''},x);
+      await af({action:'add',...mov,month:m,year:y});
+      const oc=lc(m,y);if(oc){oc.push(mov);sc(oc,m,y);}
+    }
   }
   const eraRehacer=OB.rehacer;
   OB=null;

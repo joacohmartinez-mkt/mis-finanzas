@@ -74,6 +74,25 @@ function entrarConPlan(){
   Embudo.volvio();
   puertaPlan(()=>{CU=null;document.getElementById('ob').hidden=true;entrarApp();},{desde:'app'});
 }
+// Abrir con lo último que se supo (sesión y plan guardados en este celular), sin esperar a internet: con mala señal entra igual de
+// rápido. Atrás se revisa de verdad, y si algo cambió se avisa. No abre nada de más: los datos los cuida la base, no esta pantalla.
+// false: falta algo (o viene de pagar) y se entra por el camino de siempre.
+function entrarDeMemoria(){
+  const s=Cuenta.sesion(),m=s&&Cuenta.modo()==='real'&&Plan.memoria();
+  if(!m||m.nivel!=='completo'||!P||!P.onboarded||cuentaDelCelular()!==s.user.id||PW_VOLVIO||Plan.pagoPendiente())return false;
+  PLAN_EST=Object.assign({},m,{lectura:false});
+  CU=null;document.getElementById('ob').hidden=true;entrarApp();planAviso();
+  Embudo.volvio();planDeVerdad();
+  return true;
+}
+async function planDeVerdad(){
+  const e=await planReleer();
+  if(e.sesion){if(!PW&&!CU)pwSinSesion();return;}
+  if(e.deMemoria||!e.nivel)return;  // sin internet: al volver la señal se revisa de nuevo (nubeVolver)
+  if(e.nivel==='completo')Embudo.paso('activo');
+  if(S.tab===2&&!document.getElementById('app').hidden&&!/^(INPUT|SELECT|TEXTAREA)$/.test((document.activeElement||{}).tagName||''))renderTabMas();
+  if(Plan.atrasado(e.fila))planRevisar();
+}
 // La sesión venció (o la base no la acepta): se pide entrar de nuevo. El registro a medio terminar queda guardado.
 async function pwSinSesion(){
   if(OB)obBorradorGuardar();
@@ -140,16 +159,17 @@ function pwRender(){
 
 // Lo que armó: sale del registro en curso (OB) o del perfil guardado (P).
 function pwResumen(){
-  const it=[];let nombre='',cats=[],nF=0,meta='',gasto=false,inv=false;
+  const it=[];let nombre='',cats=[],nF=0,meta='',gasto=false,inv=false,libre=null;
   if(OB){
     nombre=OB.nombre.trim();cats=obCatsElegidas();nF=OB.fijos.size;
     meta=Number(OB.goal)>0?obPlata(Number(OB.goal),obGoalCur()):'';
-    gasto=!!(OB.gastoOk&&obNum(OB.gasto.monto)>0);inv=!!OB.inv;
+    gasto=!!(OB.gastoOk&&obNum(OB.gasto.monto)>0);inv=!!OB.inv;libre=obLibre();
   }else if(P){
     nombre=P.nombre||'';cats=(P.catsE||[]).filter(c=>!c.arch);nF=(S.fijos||[]).length;
     meta=P.goal&&P.goal.amt>0?(P.goal.cur==='USD'?'US$\u202f':CUR.sym+'\u202f')+Math.round(P.goal.amt).toLocaleString(CUR.loc||'es-UY'):'';
     inv=!!(P.modulos&&P.modulos.inv);
   }
+  if(libre>0)it.push({i:'💚',t:'Te quedan '+obPlata(libre)+' libres este mes',s:nF?'Ya sin tus gastos fijos. Cada gasto que anotes lo actualiza.':'Cada gasto que anotes lo actualiza.'});
   if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría ':' categorías ')+(OB&&OB.salto!=null?(cats.length===1?'lista':'listas')+' para usar':'a tu medida'),s:'Anotás cada gasto en dos toques.'});
   if(nF)it.push({i:'📌',t:nF+(nF===1?' gasto fijo':' gastos fijos'),s:'Sabés de entrada cuánto se te va cada mes.'});
   if(meta)it.push({i:'🎯',t:'Meta: ahorrar '+meta+' por mes',s:'Ves cada mes cuánto te falta.'});
@@ -412,8 +432,11 @@ function exportarDatos(){
   const q=v=>{const s=String(v==null?'':v);return /[";\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const filas=movs.map(m=>[m.fecha,m.tipo==='INGRESO'?'Ingreso':'Gasto',m.categoria,m.motivo,String(m.monto).replace('.',','),m.moneda,m.metodo,m.nota].map(q).join(';'));
   const csv='\ufeff'+['Fecha;Tipo;Categoría;Detalle;Monto;Moneda;Método;Nota'].concat(filas).join('\r\n');
-  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
-  const a=document.createElement('a');a.href=url;a.download='mis-finanzas-'+todayS()+'.csv';
+  const nombre='mis-finanzas-'+todayS()+'.csv',tipo='text/csv;charset=utf-8',arch=new File([csv],nombre,{type:tipo});
+  // En el celular se abre "Compartir" (guardar en Archivos, mandarlo por mail): con la app instalada en el iPhone, bajar un archivo no lleva a ningún lado.
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[arch]})){navigator.share({files:[arch],title:nombre}).catch(()=>{});return;}
+  const url=URL.createObjectURL(arch);
+  const a=document.createElement('a');a.href=url;a.download=nombre;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
   toast(movs.length+(movs.length===1?' movimiento exportado':' movimientos exportados'));
 }

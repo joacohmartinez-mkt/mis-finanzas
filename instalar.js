@@ -27,6 +27,9 @@ const Instalar=(()=>{
   const esIOS=ua=>!/android/i.test(String(ua||''));  // sólo se usa con 'ios' o 'embebida'
   return{donde,instalada,aca,esIOS};
 })();
+// La app queda guardada en el celular (sw.js): abre sin internet. Solo en la dirección publicada: probando en la compu, lo guardado taparía los cambios.
+if(typeof window!=='undefined'&&typeof navigator!=='undefined'&&'serviceWorker' in navigator&&(location.hostname==='chanchi.pages.dev'||window.PROBAR_SW))
+  window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{})});
 if(typeof module!=='undefined')module.exports={Instalar};
 
 let INST=null;      // pantalla abierta: {v: dónde está, p: 'pasos' | 'hecha', luego}
