@@ -22,15 +22,15 @@
 <meta name="theme-color" content="#f0f0ef">
 <title>Mis finanzas</title>
 <!-- Ícono de Chanchi: pantalla de inicio (iPhone y Android) y pestaña del navegador -->
-<link rel="manifest" href="manifest.webmanifest?v=20261222c">
-<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261222c">
-<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261222c">
+<link rel="manifest" href="manifest.webmanifest?v=20261222d">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261222d">
+<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261222d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- ?v= obliga al navegador a bajar la versión nueva: cambiarlo en cada cambio de CSS o JS -->
-<link rel="stylesheet" href="estilos.css?v=20261222c">
-<link rel="stylesheet" href="legal.css?v=20261222c">
+<link rel="stylesheet" href="estilos.css?v=20261222d">
+<link rel="stylesheet" href="legal.css?v=20261222d">
 </head>
 <body>
 
@@ -56,7 +56,7 @@
   <nav class="bot-nav" aria-label="Secciones">
     <button type="button" class="nav-item a" id="nav0" onclick="setTab(0)"><span class="nav-ico" aria-hidden="true">🏠</span><span class="nav-lbl">Principal</span></button>
     <button type="button" class="nav-item" id="nav3" onclick="setTab(3)"><span class="nav-ico" aria-hidden="true">🚦</span><span class="nav-lbl">Mes actual</span></button>
-    <button type="button" class="nav-item" id="nav1" onclick="setTab(1)"><span class="nav-ico" aria-hidden="true">📊</span><span class="nav-lbl">Dashboard</span></button>
+    <button type="button" class="nav-item" id="nav1" onclick="setTab(1)"><span class="nav-ico" aria-hidden="true">📊</span><span class="nav-lbl">Análisis</span></button>
     <button type="button" class="nav-item" id="nav2" onclick="setTab(2)"><span class="nav-ico" aria-hidden="true">⚙️</span><span class="nav-lbl">Más</span></button>
   </nav>
 </div>
@@ -75,7 +75,7 @@
     </div>
     <div class="sheet-body">
       <div class="type-toggle">
-        <button class="type-btn ae" id="tb-e" onclick="setTipo('EGRESO')">▼ Egreso</button>
+        <button class="type-btn ae" id="tb-e" onclick="setTipo('EGRESO')">▼ Gasto</button>
         <button class="type-btn" id="tb-i" onclick="setTipo('INGRESO')">▲ Ingreso</button>
       </div>
       <div class="amt-display">
@@ -103,7 +103,7 @@
         <div class="chips" id="met-chips"></div>
       </div>
       <div class="fg" id="fg-cuotas" hidden>
-        <span class="fg-lbl" id="cuota-lbl">Cuotas</span>
+        <div class="fg-lbl"><span id="cuota-lbl">Cuotas</span><button type="button" class="ay" onclick="ayuda('cuotas',event)" aria-label="Ayuda: Compras en cuotas">?</button></div>
         <div class="chips" id="cuota-chips" role="group" aria-labelledby="cuota-lbl"></div>
         <p class="cuota-hint" id="cuota-hint" aria-live="polite"></p>
       </div>
@@ -147,7 +147,7 @@
         <input class="fi" type="number" id="rf-day" placeholder="Vacío = fin de mes" min="1" max="31" inputmode="numeric">
       </div>
       <div class="fg">
-        <label class="fg-lbl" for="rf-clave" title="La app da el fijo por pago cuando un gasto de esa categoría tiene esta palabra en el motivo. Vacío = usa el nombre. Varias, separadas por coma.">Palabra clave</label>
+        <div class="fg-lbl"><label for="rf-clave">Palabra clave</label><button type="button" class="ay" onclick="ayuda('clave',event)" aria-label="Ayuda: Palabra clave">?</button></div>
         <input class="fi" type="text" id="rf-clave" placeholder="Opcional · cómo lo anotás (ej: luz)" autocapitalize="off" autocomplete="off">
       </div>
       <button class="savebtn" onclick="saveRec()">Guardar</button>
@@ -185,19 +185,20 @@
   </div>
 </div>
 
-<script src="config.js?v=20261222c"></script>
-<script src="catalogo.js?v=20261222c"></script>
-<script src="logica.js?v=20261222c"></script>
-<script src="datos.js?v=20261222c"></script>
-<script src="app.js?v=20261222c"></script>
-<script src="cuenta.js?v=20261222c"></script>
-<script src="plan.js?v=20261222c"></script>
-<script src="embudo.js?v=20261222c"></script>
-<script src="onboarding.js?v=20261222c"></script>
-<script src="acceso.js?v=20261222c"></script>
-<script src="paywall.js?v=20261222c"></script>
-<script src="instalar.js?v=20261222c"></script>
-<script src="legal.js?v=20261222c"></script>
+<script src="config.js?v=20261222d"></script>
+<script src="catalogo.js?v=20261222d"></script>
+<script src="logica.js?v=20261222d"></script>
+<script src="datos.js?v=20261222d"></script>
+<script src="cotiza.js?v=20261222d"></script>
+<script src="app.js?v=20261222d"></script>
+<script src="cuenta.js?v=20261222d"></script>
+<script src="plan.js?v=20261222d"></script>
+<script src="embudo.js?v=20261222d"></script>
+<script src="onboarding.js?v=20261222d"></script>
+<script src="acceso.js?v=20261222d"></script>
+<script src="paywall.js?v=20261222d"></script>
+<script src="instalar.js?v=20261222d"></script>
+<script src="legal.js?v=20261222d"></script>
 <script>inicio().then(legalInicio)</script>
 </body>
 </html>

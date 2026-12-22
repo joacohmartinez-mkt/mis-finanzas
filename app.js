@@ -221,6 +221,7 @@ async function apiInvs(){
   if(JSON.stringify(r.invs)===JSON.stringify(S.invs))return;
   S.invs=r.invs.map(iv=>Object.assign({},iv,{totalCost:invCost(iv)}));saveInvs();
   if(S.tab===2)renderTabMas();
+  apiCots();
 }
 async function apiSetInv(iv){
   if(!DB.on())return;
@@ -232,21 +233,28 @@ async function apiDelInv(id){
   const r=await af({action:'delinv',id});
   if(!r||r.status!=='ok')toast('No se pudo borrar');
 }
-// Cotizaciones automáticas: hoy no hay (eran del Apps Script). Si la capa de datos no tiene
-// la acción, no pasa nada: queda el precio que se carga a mano.
-async function apiCots(){
-  if(!DB.on())return;
-  const vieja=Date.now()-S.cotsTs>6*36e5;
-  const r=await af({action:vieja?'actcots':'cots'});
-  
-  if(!(r&&r.status==='ok'&&r.cots))return;
-  S.cots=r.cots;
-  if(vieja)S.cotsTs=Date.now();
-  try{localStorage.setItem('fin_cots',JSON.stringify(S.cots));localStorage.setItem('fin_cots_ts',String(S.cotsTs));}catch(e){}
+// Precio automático de las cripto (cotiza.js). El precio se pide como mucho cada 10 minutos y la historia, una vez por día.
+// Si no hay conexión queda el último que se vio. Las demás inversiones siguen con el precio que se carga a mano.
+let COTS_EN=null;
+function apiCots(ya){return COTS_EN=(COTS_EN||Promise.resolve()).then(()=>cotsTraer(ya)).catch(()=>{});}
+async function cotsTraer(ya){
+  const con=S.invs.filter(iv=>iv.cl);
+  if(!con.length||typeof Cotiza==='undefined')return;
+  const hoy=hoyISO(),h=hoy+'|'+con.map(iv=>iv.id+':'+iv.cl).sort().join();
+  let hist=true;try{hist=localStorage.getItem('fin_cots_h')!==h}catch(e){}
+  if(!ya&&!hist&&Date.now()-S.cotsTs<6e5)return;
+  const r=await Cotiza.traer(con,S.cots,hoy,hist);
+  if(!r.ok)return;
+  S.cots=r.cots;S.cotsTs=Date.now();
+  try{localStorage.setItem('fin_cots',JSON.stringify(S.cots));localStorage.setItem('fin_cots_ts',String(S.cotsTs));if(hist&&r.historia)localStorage.setItem('fin_cots_h',h);}catch(e){}
   S.invs.forEach(iv=>{const l=invLast(S.cots,iv.id);if(l)iv.curPrice=l[1];});
   saveInvs();
-  if(S.tab===2)renderTabMas();
+  // Si está escribiendo en un campo, no se redibuja: se ve la próxima vez.
+  const act=document.activeElement;
+  if(S.tab===2&&!(act&&/^(INPUT|SELECT)$/.test(act.tagName)&&document.getElementById('tc').contains(act)))renderTabMas();
 }
+// Las cripto pueden valer menos de un centavo: ahí van cuatro cifras.
+function precioTxt(n){return n>=1?n.toLocaleString(CUR.loc,{minimumFractionDigits:2,maximumFractionDigits:2}):n.toLocaleString(CUR.loc,{maximumSignificantDigits:4})}
 function invAbbr(iv){return (iv.ticker||iv.name.split(/[\s\/]/)[0]).slice(0,4).toUpperCase()}
 function invCur(iv){const l=invLast(S.cots,iv.id);return l?l[1]:(parseFloat(iv.curPrice)||0)}
 function setInvRng(v){S.invRng=v;renderTabMas()}
@@ -284,7 +292,7 @@ function buildInvChart(){
     return `<span class="ic-leg" title="${esc(iv.name)} · precio contra el de compra (sin comisión)"><span class="ic-sw" style="background:${col(s.id)}"></span>${esc(invAbbr(iv))} <b class="${l>=0?'up':'dn'}">${l>=0?'+':'−'}${Math.abs(l).toFixed(1)}%</b></span>`;}).join('');
   const seg=[['1m','1M'],['3m','3M'],['todo','Desde compra']].map(([k,t])=>`<button class="ic-seg${S.invRng===k?' on':''}" onclick="setInvRng('${k}')">${t}</button>`).join('');
   const last=Object.keys(S.cots).map(k=>invLast(S.cots,k)).filter(Boolean).map(r=>r[0]).sort().pop();
-  return `<div class="inv-chart"><div class="ic-top"><div class="ic-legs" title="Cuánto cambió el precio desde tu compra, sin contar comisiones">${leg}</div>${last?`<span class="ic-upd" title="Cierres diarios de FT Markets, guardados en la hoja Cotizaciones">auto ${fDM(last)}</span>`:''}</div>${g}
+  return `<div class="inv-chart"><div class="ic-top"><div class="ic-legs" title="Cuánto cambió el precio desde tu compra, sin contar comisiones">${leg}</div>${last?`<span class="ic-upd" title="Precio diario de CoinLore">auto ${fDM(last)}</span>`:''}</div>${g}
     <div class="ic-x"><span>${lbl(desde)}</span><span>${lbl(isoAdd(desde,Math.round((T1-T0)/864e5/2)))}</span><span>${lbl(hoy)}</span></div>
     <div class="ic-segs">${seg}</div></div>`;
 }
@@ -317,17 +325,20 @@ function fMet(arr){return S.metf==='todos'?arr:arr.filter(m=>(m.metodo||'')===S.
 function tData(mo,y){return fMet(dataFor(mo,y));}
 function metfLbl(){return S.metf==='todos'?'':S.metf;}
 function getMovsPeriod(){return fMet(getMovsPeriodRaw());}
+// "Semana" es la de hoy; mirando otro mes, la última de ese mes.
+function semanaRef(){const n=new Date();return esMesActual()?n:new Date(S.year,S.month,0)}
+function esMesActual(){const n=new Date();return S.month===n.getMonth()+1&&S.year===n.getFullYear()}
 function getMovsPeriodRaw(){
   if(S.period==='mes')return S.movs;
   if(S.period==='semana'){
-    // Semana calendario (lun-dom): con cota superior y sumando el mes anterior si la semana lo cruza
-    const now=new Date(),day=now.getDay(),diff=now.getDate()-day+(day===0?-6:1);
+    // Semana calendario (lun-dom): con cota superior y sumando el mes de al lado si la semana lo cruza
+    const now=semanaRef(),day=now.getDay(),diff=now.getDate()-day+(day===0?-6:1);
     const mon=new Date(now.getFullYear(),now.getMonth(),diff);
     const sun=new Date(mon);sun.setDate(sun.getDate()+6);
     const monS=mon.getFullYear()+'-'+p2(mon.getMonth()+1)+'-'+p2(mon.getDate());
     const sunS=sun.getFullYear()+'-'+p2(sun.getMonth()+1)+'-'+p2(sun.getDate());
     let pool=[...S.movs];
-    if(mon.getMonth()+1!==S.month||mon.getFullYear()!==S.year)pool=pool.concat(lc(mon.getMonth()+1,mon.getFullYear())||[]);
+    [mon,sun].forEach(d=>{if(d.getMonth()+1!==S.month)pool=pool.concat(lc(d.getMonth()+1,d.getFullYear())||[]);});
     return pool.filter(m=>m.fecha>=monS&&m.fecha<=sunS);
   }
   if(S.period==='anual'){
@@ -394,15 +405,12 @@ function renderTab0(){
     h+=`<div class="date-grp"><div class="date-hdr"><div class="date-day">${p2(day)}</div><div class="date-info"><div class="date-wd">${esc(wd)}</div><div class="date-mo">${esc(mo)}</div></div></div>`;
     groups[date].forEach(m=>{
       const c=m.tipo==='INGRESO'?'i':'e',s=m.tipo==='INGRESO'?'+':'-';
-      h+=`<div class="mov-item"><div class="mov-main"><div class="mov-ico ${c}">${ICO[m.categoria]||'📌'}</div><div class="mov-info"><div class="mov-motivo">${esc(m.motivo||m.categoria)}</div><div class="mov-meta"><span class="cat-tag">${esc(m.categoria)}</span><span class="mov-met">· ${esc(m.metodo||'')}</span></div></div><div class="mov-btns"><button class="mov-tog" onclick="toggleAmt('${ja(m.id)}')" id="tog-${esc(m.id)}">▼</button><button class="mov-edit" onclick="openEdit('${ja(m.id)}')">✏</button><button class="mov-del" onclick="quickDel('${ja(m.id)}')">🗑</button></div></div>
-      <div id="amt-${esc(m.id)}" style="display:none"><div class="mov-amt-row"><span class="mov-amt ${c}">${s}${fU(m.monto)}</span><span class="mov-date">${m.fecha.slice(8)}/${m.fecha.slice(5,7)}</span></div>${m.nota?`<div class="mov-nota">${esc(m.nota)}</div>`:''}</div></div>`;
+      h+=`<button type="button" class="mov-item" onclick="openEdit('${ja(m.id)}')" aria-label="Editar ${esc(m.motivo||m.categoria)}${S.hideBal?'':', '+s+fU(m.monto)}"><span class="mov-ico ${c}" aria-hidden="true">${ICO[m.categoria]||'📌'}</span><span class="mov-info"><span class="mov-motivo">${esc(m.motivo||m.categoria)}</span><span class="mov-meta"><span class="cat-tag">${esc(m.categoria)}</span>${m.metodo?`<span class="mov-met">· ${esc(m.metodo)}</span>`:''}</span>${m.nota?`<span class="mov-nota">${esc(m.nota)}</span>`:''}</span><span class="mov-amt ${c}">${s}${fU(m.monto)}</span><span class="mov-chev" aria-hidden="true">›</span></button>`;
     });
     h+='</div>';
   });
   document.getElementById('tc').innerHTML=h;
 }
-
-function toggleAmt(id){const el=document.getElementById('amt-'+id),btn=document.getElementById('tog-'+id);if(!el)return;const show=el.style.display==='none';el.style.display=show?'block':'none';if(btn)btn.textContent=show?'▲':'▼';}
 
 // ── TAB 1: DASHBOARD ──────────────────────────────────────────────
 function setPeriod(p){
@@ -481,7 +489,8 @@ function renderTab1(){
   const ing=movs.filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
   const egr=movs.filter(m=>m.tipo==='EGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
   const bal=ing-egr;
-  const pLabel=S.period==='semana'?'esta semana':S.period==='trimestre'?'último trimestre':S.period==='anual'?'este año':'este mes';
+  const hoy=esMesActual(),mesV=MESES[S.month-1].toLowerCase();
+  const pLabel=S.period==='semana'?(hoy?'esta semana':'en la última semana de '+mesV):S.period==='trimestre'?'en el último trimestre':S.period==='anual'?(S.year===new Date().getFullYear()?'este año':'en '+S.year):hoy?'este mes':'en '+mesV;
   // Privacidad: mismo mecanismo que la home — montos con blur hasta tocar el ojo o el número
   const HID=S.hideBal?' amt-hidden':'';
   const REV=S.hideBal?' onclick="event.stopPropagation();toggleBal()"':'';
@@ -506,12 +515,12 @@ function renderTab1(){
     </div>`;
     const trend0=buildTrendData();
     if(trend0&&trend0.some(d=>!d.nd)){
-      const tt0={semana:'Últimas 4 semanas',mes:'Últimos 4 meses',trimestre:'Últimos 4 trimestres',anual:'Últimos 4 años'}[S.period];
+      const tt0={semana:hoy?'Últimas 4 semanas':'Últimas 4 semanas de '+mesV,mes:'Últimos 4 meses',trimestre:'Últimos 4 trimestres',anual:'Últimos 4 años'}[S.period];
       h+=`<div class="chart-card" style="margin-top:12px">
         <div class="chart-title">${tt0}</div>
         ${buildBars(trend0)}
         <div class="trend-labels">${trend0.map(d=>`<span class="trend-lbl">${esc(d.label)}</span>`).join('')}</div>
-        <div class="bar-legend"><span><i style="background:#16a34a"></i>Ingreso</span><span><i style="background:#dc2626"></i>Egreso</span></div>
+        <div class="bar-legend"><span><i style="background:#16a34a"></i>Ingreso</span><span><i style="background:#dc2626"></i>Gasto</span></div>
       </div>`;
     }
     h+='<div style="height:8px"></div>';
@@ -520,11 +529,11 @@ function renderTab1(){
     return;
   }
 
-  // Meta
-  if(S.period==='mes'&&S.goal.amt>0){
+  // Meta: es sobre todo lo del mes, así que con un método filtrado no se muestra
+  if(S.period==='mes'&&S.goal.amt>0&&S.metf==='todos'){
     let gUYU=S.goal.amt;if(S.goal.cur==='USD')gUYU*=S.usdRate;
     const pct=Math.min(100,Math.max(0,Math.round(bal/gUYU*100)));
-    h+=`<div class="progress-card"><div class="prog-head"><span class="prog-ttl">Meta de ahorro</span><span class="prog-vals${HID}"${REV}>${fU(bal)} / ${fU(gUYU)}</span></div><div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div><div class="prog-pct">${pct}% alcanzado este mes</div></div>`;
+    h+=`<div class="progress-card"><div class="prog-head"><span class="prog-ttl">Meta de ahorro</span><span class="prog-vals${HID}"${REV}>${fU(bal)} / ${fU(gUYU)}</span></div><div class="prog-track"><div class="prog-fill" style="width:${pct}%"></div></div><div class="prog-pct">${pct}% alcanzado ${hoy?'este mes':'en '+mesV}</div></div>`;
   }
 
   // 1. Gastos por categoría (PRIMERO)
@@ -627,13 +636,13 @@ function renderTab1(){
 
   // 4. Trend - barras dobles
   const trend=buildTrendData();
-  const trendTitle={semana:'Últimas 4 semanas',mes:'Últimos 4 meses',trimestre:'Últimos 4 trimestres',anual:'Últimos 4 años'}[S.period];
+  const trendTitle={semana:hoy?'Últimas 4 semanas':'Últimas 4 semanas de '+mesV,mes:'Últimos 4 meses',trimestre:'Últimos 4 trimestres',anual:'Últimos 4 años'}[S.period];
   if(trend&&trend.length){
     h+=`<div class="chart-card" style="margin-top:12px">
       <div class="chart-title">${trendTitle}</div>
       ${buildBars(trend)}
       <div class="trend-labels">${trend.map(d=>`<span class="trend-lbl">${esc(d.label)}</span>`).join('')}</div>
-      <div class="bar-legend"><span><i style="background:#16a34a"></i>Ingreso</span><span><i style="background:#dc2626"></i>Egreso</span></div>
+      <div class="bar-legend"><span><i style="background:#16a34a"></i>Ingreso</span><span><i style="background:#dc2626"></i>Gasto</span></div>
     </div>`;
   }
 
@@ -694,9 +703,7 @@ function retryPrefetch(){S._prefetchedKey=null;S._prefetchErr=false;renderTab1()
 
 function buildMiniStats(){
   if(S.period!=='mes')return'';
-  const ing=S.movs.filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
-  const egr=S.movs.filter(m=>m.tipo==='EGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
-  const bal=ing-egr;
+  const{egr,bal}=sumIE(getMovsPeriod());
   // Promedio diario de egresos
   const today=new Date();
   const isCur=today.getFullYear()===S.year&&today.getMonth()+1===S.month;
@@ -705,7 +712,7 @@ function buildMiniStats(){
   const promDay=days>0?Math.round(egr/days):0;
   // vs Mes anterior (prorrateado: si el mes está en curso, compara contra el mes anterior hasta el mismo día)
   let pm=S.month-1,py=S.year;if(pm<1){pm=12;py--;}
-  const prevAll=lc(pm,py)||[];
+  const prevAll=fMet(lc(pm,py)||[]);
   const prev=isCur?prevAll.filter(m=>parseInt(m.fecha.slice(8))<=days):prevAll;
   const prevR=sumIE(prev);
   let pctTxt='—',pctCls='';
@@ -736,7 +743,7 @@ function buildHeatmap(){
   if(S.period!=='mes')return'';
   const year=S.year,month=S.month;
   const dayTotals={};
-  S.movs.filter(m=>m.tipo==='EGRESO').forEach(m=>{
+  getMovsPeriod().filter(m=>m.tipo==='EGRESO').forEach(m=>{
     const d=parseInt(m.fecha.split('-')[2]);
     dayTotals[d]=(dayTotals[d]||0)+parseFloat(m.monto||0);
   });
@@ -777,10 +784,11 @@ function dataFor(mo,y){return(mo===S.month&&y===S.year)?S.movs:(lc(mo,y)||[]);}
 function buildTrendData(){
   if(S.period==='semana'){
     // Semanas calendario (lun-dom), alineadas con el Resumen; pool cubre 2 meses hacia atrás
-    const out=[],now=new Date(),day=now.getDay(),diff=now.getDate()-day+(day===0?-6:1);
+    const out=[],now=semanaRef(),day=now.getDay(),diff=now.getDate()-day+(day===0?-6:1);
     const curMon=new Date(now.getFullYear(),now.getMonth(),diff);
     let allMovs=[...S.movs];
     for(let j=1;j<=2;j++){let pm=S.month-j,py=S.year;while(pm<1){pm+=12;py--;}allMovs=allMovs.concat(lc(pm,py)||[]);}
+    {const sg=new Date(S.year,S.month,1);allMovs=allMovs.concat(lc(sg.getMonth()+1,sg.getFullYear())||[]);}  // la semana que cruza al mes siguiente
     allMovs=fMet(allMovs);
     for(let i=3;i>=0;i--){
       const start=new Date(curMon);start.setDate(start.getDate()-i*7);
@@ -904,7 +912,7 @@ function mgCardInner(mg,sim){
   const HID=S.hideBal?' amt-hidden':'',REV=S.hideBal?' onclick="toggleBal()"':'';
   const seg=(v,c)=>v>0?`<div style="width:${(v/tot*100).toFixed(2)}%;background:${c}"></div>`:'';
   const leg=(c,l,v)=>`<i style="background:${c}"></i><span>${l}</span><b class="${HID.trim()}"${REV}>${v}</b>`;
-  return `<div class="mg-lbl">Margen real del mes</div>
+  return `<div class="mg-lbl">Margen real del mes${ay('margen')}</div>
   ${sin?'<div class="mg-num mg-sin">Anotá lo que cobrás</div>\n  <div class="mg-sub">Así te digo cuánto te queda libre este mes.</div>'
     :`<div class="mg-num${mar<0?' dn':''}${HID}"${REV}>${mar<0?'−':'+'}${fU(Math.abs(mar))}</div>
   <div class="mg-sub">Lo que te sobra pagando todo y usando tus topes</div>`}
@@ -915,10 +923,10 @@ function cierreRow(cp,a,HID,REV){
   const v=cp.cierre-a;
   const dias=cp.resta===0?'último día del mes':cp.resta===1?'el día que queda':`los ${cp.resta} días que quedan`;
   const sub=cp.resta===0?'Fijos que faltan · '+dias:`Fijos que faltan + ~${fU(Math.round(cp.diario))}/día en variables ${dias}`;
-  return `<div class="mg-cp"><div><div class="mg-cp-l">Cierre probable a tu ritmo</div><div class="mg-cp-s${HID}"${REV}>${sub}</div></div><b class="${v<0?'dn':''}${HID}"${REV}>${v<0?'−':'+'}${fU(Math.abs(v))}</b></div>`;
+  return `<div class="mg-cp"><div><div class="mg-cp-l">Cierre probable a tu ritmo${ay('cierre')}</div><div class="mg-cp-s${HID}"${REV}>${sub}</div></div><b class="${v<0?'dn':''}${HID}"${REV}>${v<0?'−':'+'}${fU(Math.abs(v))}</b></div>`;
 }
 function simRes(mg){
-  const a=parseFloat(S.simAmt)||0;
+  const a=montoDe(S.simAmt);
   if(a<=0)return{cls:'',txt:'No guarda nada: sólo muestra con cuánto cerrás.'};
   const s=simGasto(mg,a,S.simCat);
   const de=s.deTope>0?`${fU(s.deTope)} salen del tope de ${S.simCat}${s.deMargen>0?' y '+fU(s.deMargen)+' del margen':''}. `:'Sale entero del margen. ';
@@ -929,7 +937,7 @@ function buildSim(mg){
   if(S.simCat&&!cats.includes(S.simCat))S.simCat='';
   const r=simRes(mg);
   return `<div class="chart-card"><div class="chart-title">Simular un gasto</div>
-  <div class="sim-row"><input class="sim-inp" type="number" inputmode="decimal" min="0" id="sim-amt" placeholder="Monto" value="${esc(S.simAmt)}" oninput="simUpd()" aria-label="Monto a simular">
+  <div class="sim-row"><input class="sim-inp" type="text" inputmode="decimal" autocomplete="off" id="sim-amt" placeholder="Monto" value="${esc(S.simAmt)}" oninput="simUpd()" aria-label="Monto a simular">
   <select class="sim-sel" id="sim-cat" onchange="simUpd()" aria-label="Categoría del gasto"><option value="">Fuera de presupuesto</option>${cats.map(c=>`<option value="${esc(c)}"${S.simCat===c?' selected':''}>${esc(c)}${S.hideBal?'':' · quedan '+fU(mg.resto[c])}</option>`).join('')}</select></div>
   <div class="sim-res ${r.cls}${S.hideBal&&r.s?' amt-hidden':''}" id="sim-res">${esc(r.txt)}</div></div>`;
 }
@@ -951,7 +959,7 @@ function buildFaltaPagar(mg){
   if(!pen.length)h+=`<div class="fp-note">Todos los fijos del mes están pagos.</div>`;
   pen.forEach(x=>{
     // Sin monto (recién creado en el onboarding): tocarlo abre el fijo para completarlo, no lo da por pagado.
-    h+=x.est?`<button class="fp-row" onclick="payFijo('${ja(x.f.id)}')"><span class="fp-dot"></span><span class="fp-inf"><span class="fp-name">${esc(x.f.nombre)}</span><span class="fp-when">${x.f.dia?'Día '+x.f.dia:'Fin de mes'}</span></span><span class="fp-amt${HID}">${x.est!==x.f.monto?'~':''}${fU(x.est)}</span><span class="fp-chev">›</span></button>`
+    h+=x.est?`<button class="fp-row" onclick="payFijo('${ja(x.f.id)}')"><span class="fp-dot"></span><span class="fp-inf"><span class="fp-name">${esc(x.f.nombre)}</span><span class="fp-when">${x.f.dia?'Día '+x.f.dia:'Fin de mes'}${x.parcial?` · ya pagaste <span class="${HID.trim()}">${fU(x.pagado)}</span>`:''}</span></span><span class="fp-amt${HID}">${!x.parcial&&x.est!==x.f.monto?'~':''}${fU(x.est)}</span><span class="fp-chev">›</span></button>`
       :`<button class="fp-row" onclick="openEditRec('${ja(x.f.id)}')"><span class="fp-dot"></span><span class="fp-inf"><span class="fp-name">${esc(x.f.nombre)}</span><span class="fp-when">${x.f.dia?'Día '+x.f.dia:'Fin de mes'}</span></span><span class="fp-amt sin-monto">Poné el monto</span><span class="fp-chev">›</span></button>`;
   });
   if(pag.length)h+=`<div class="fp-paid"><span class="fp-dot ok"></span><span class="fp-names">Pagado (${pag.length}): ${esc(pag.map(x=>x.f.nombre).join(', '))}</span><span class="${HID.trim()}">${fU(pag.reduce((a,x)=>a+x.pagado,0))}</span></div>`;
@@ -1019,7 +1027,7 @@ function renderTab3(){
   });
   const rank={red:0,amb:1,grn:2,early:3,pend:4,parc:5,mut:6};
   rows.sort((a,b)=>rank[a.estado]-rank[b.estado]||b.pp-a.pp);
-  h+=`<div class="chart-card" style="margin-top:12px"><div class="chart-title">Presupuesto vs proyección</div>`;
+  h+=`<div class="chart-card" style="margin-top:12px"><div class="chart-title">Presupuesto vs proyección${ay('tope')}</div>`;
   rows.forEach(r=>{
     const spentPct=r.b.monto>0?Math.min(100,r.spent/r.b.monto*100):0;
     const barCol=r.estado==='grn'?'var(--grn)':r.estado==='amb'?'var(--acc)':r.estado==='red'?'var(--red)':'#94a3b8';
@@ -1078,7 +1086,7 @@ function buildFijosList(){
         </div>
         <div class="rec-card-right">
           <div class="rec-card-amt">${f.monto?fU(f.monto):'<span class="sin-monto">Poné el monto</span>'}</div>
-          <div class="rec-card-day" style="color:${pago?'var(--grn)':'var(--t3)'}">${pago?'✓ Pago este mes':'Pendiente'}</div>
+          <div class="rec-card-day" style="color:${pago?'var(--grn)':'var(--t3)'}">${pago?'✓ Pago este mes':est[f.id]&&est[f.id].parcial?'Pagado en parte':'Pendiente'}</div>
         </div>
       </div>
     </div>`;
@@ -1176,13 +1184,13 @@ function buildPortfolio(){
     const plN=val-net,plNP=net>0?((plN/net)*100).toFixed(1):0;
     const tipo=(TIPOS_INV.find(t=>t.id===iv.tipo)||{}).n||'';
     const sub=[tipo,iv.broker,fmtInvDate(iv.buyDate),(!cur&&qty>0)?'a precio de compra':''].filter(Boolean).join(' · ');
-    const inp=(f,v,ph,lbl)=>`<div><label class="pcl" for="iv-${ix}-${f}">${lbl}</label><input id="iv-${ix}-${f}" type="number" step="any" inputmode="decimal" class="pos-inp" value="${v||''}" placeholder="${ph}" onchange="updInv('${id}','${f}',this.value)"></div>`;
+    const inp=(f,v,ph,lbl)=>`<div><label class="pcl" for="iv-${ix}-${f}">${lbl}</label><input id="iv-${ix}-${f}" type="text" inputmode="decimal" autocomplete="off" class="pos-inp" value="${v?montoTxt(v):''}" placeholder="${ph}" onchange="updInv('${id}','${f}',this.value)"></div>`;
     h+=`<div class="pos-card${S.invSel===iv.id?' sel':''}"><div class="pos-top"><div class="pos-ticker" style="color:${col};border-color:${col}40;background:${col}12">${esc(invAbbr(iv))}</div><div class="pos-inf"><div class="pos-name">${esc(iv.name)}</div><div class="pos-sub">${esc(sub)}</div></div><div class="pos-r"><div class="pos-uyu">${fU(val*ivRate(iv))}</div><div class="pos-pl ${plN>=0?'up':'dn'}" title="Ganancia neta: valor de hoy menos lo que pusiste, con comisión">${plN>=0?'▲':'▼'} ${fIv(iv,Math.abs(plN))} (${plN>=0?'+':''}${plNP}%)</div></div></div>${buildInvSpark(iv,col)}
     <div class="pos-grid">
-      ${inp('qty',qty,'0','Cantidad')}
-      ${inp('buyPrice',buy,'0.00','Compra '+ccy+' / u.')}
-      ${inp('fee',fee,'0.00','Comisión '+ccy)}
-      ${auto?`<div><div class="pcl">Último precio ${ccy}</div><div class="pos-auto">${cur.toFixed(2)} <span>auto ${fDM(auto[0])}</span></div></div>`:inp('curPrice',cur,'0.00','Precio hoy '+ccy)}
+      ${inp('qty',qty,'0','Cantidad'+ay('inv'))}
+      ${inp('buyPrice',buy,'0,00','Compra '+ccy+' / u.')}
+      ${inp('fee',fee,'0,00','Comisión '+ccy)}
+      ${auto?`<div><div class="pcl">Último precio ${ccy}</div><div class="pos-auto">${precioTxt(cur)} <span>auto ${fDM(auto[0])}</span></div></div>`:inp('curPrice',cur,'0,00','Precio hoy '+ccy)}
       <div><label class="pcl" for="iv-${ix}-d">Fecha de compra</label><input id="iv-${ix}-d" type="date" class="pos-inp" value="${esc(iv.buyDate||'')}" onchange="updInvTxt('${id}','buyDate',this.value)"></div>
       <div><label class="pcl" for="iv-${ix}-b">Dónde</label><input id="iv-${ix}-b" type="text" class="pos-inp" value="${esc(iv.broker||'')}" placeholder="Banco o bróker" onchange="updInvTxt('${id}','broker',this.value)"></div>
     </div>
@@ -1190,21 +1198,68 @@ function buildPortfolio(){
       <div><div class="pcl">Vale hoy</div><div class="pcv">${fIv(iv,val)}</div></div>
       <div><div class="pcl" title="${qty} × ${fIv(iv,buy)}${fee>0?' + '+fIv(iv,fee)+' de comisión':''}">Pusiste</div><div class="pcv">${fIv(iv,net)}</div></div>
       <div><div class="pcl" title="Sin descontar la comisión">Ganancia bruta</div><div class="pcv ${plG>=0?'up':'dn'}">${plG>=0?'+':'−'}${fIv(iv,Math.abs(plG))}<span class="pct"> (${plG>=0?'+':''}${plGP}%)</span></div></div>
-    </div>${iv.note?`<div class="pos-note">${esc(iv.note)}</div>`:''}
+    </div>${iv.tipo==='cripto'&&!iv.cl&&!ivEsLocal(iv)?`<div class="inv-seg"><button type="button" class="cu-link" onclick="invSeguir('${id}',${ix})">Actualizar el precio solo</button><div class="sug-chips" id="iv-sug-${ix}" aria-live="polite"></div></div>`:''}${iv.note?`<div class="pos-note">${esc(iv.note)}</div>`:''}
     <div class="pos-foot"><button type="button" class="pos-del" onclick="delInv('${id}')">Quitar del portfolio</button></div></div>`;
   });
   h+=`<div class="pos-card inv-add-card"><div class="pcl" style="margin-bottom:8px">Agregar otra</div>${invAddForm()}</div>`;
+  if(S.invs.some(iv=>iv.cl))h+='<p class="inv-fuente">Precios de cripto: datos de <a href="https://www.coinlore.com/" target="_blank" rel="noopener">CoinLore</a>.</p>';
   return h+'</div></div>';
 }
 function invAddForm(){
   const curs=CUR.code==='USD'?['USD']:['USD',CUR.code];
-  return `<div class="inv-add"><input id="inv-new" class="conf-inp" placeholder="Ej: NVIDIA, Plazo fijo, Bitcoin" aria-label="Nombre de la inversión" maxlength="40" onkeydown="if(event.key==='Enter')addInv()">
-  <div class="conf-row-i"><select id="inv-new-t" class="conf-inp-s" aria-label="Tipo de inversión">${TIPOS_INV.map(t=>`<option value="${t.id}">${t.n}</option>`).join('')}</select><select id="inv-new-c" class="conf-inp-s inv-cur" aria-label="Moneda">${curs.map(c=>`<option>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="addInv()">Agregar</button></div></div>`;
+  return `<div class="inv-add"><input id="inv-new" class="conf-inp" placeholder="Ej: NVIDIA, Plazo fijo, Bitcoin" aria-label="Nombre de la inversión" maxlength="40" autocomplete="off" oninput="invBuscar()" onkeydown="if(event.key==='Enter')addInv()">
+  <div class="sug-chips inv-sug" id="inv-sug" aria-live="polite"></div>
+  <div class="conf-row-i"><select id="inv-new-t" class="conf-inp-s" aria-label="Tipo de inversión" onchange="invBuscar()">${TIPOS_INV.map(t=>`<option value="${t.id}">${t.n}</option>`).join('')}</select><select id="inv-new-c" class="conf-inp-s inv-cur" aria-label="Moneda">${curs.map(c=>`<option>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="addInv()">Agregar</button></div>
+  <p class="inv-fuente">El precio de las cripto se actualiza solo. En las demás, lo ponés vos cuando quieras.</p></div>`;
 }
-function addInv(){
+// Mientras escribe: las cripto comunes aparecen siempre; con "Cripto" elegido, también se buscan las demás.
+let INV_T=0;
+function invChips(lista,fn,manual){
+  return lista.map(m=>`<button type="button" class="chip" onclick="${fn}('${ja(m.cl)}','${ja(m.ticker)}','${ja(m.name)}')">${esc(m.name)} · ${esc(m.ticker)}</button>`).join('')+(manual||'');
+}
+function invSug(lista,manual){
+  const e=document.getElementById('inv-sug');if(!e)return;
+  e.innerHTML=lista.length?`<span class="inv-sug-t">Con el precio al día:</span>`+invChips(lista,'addInvCripto',manual):'';
+}
+function invBuscar(){
+  clearTimeout(INV_T);
+  const q=document.getElementById('inv-new').value.trim(),com=Cotiza.comunes(q);
+  invSug(com);
+  if(document.getElementById('inv-new-t').value!=='cripto'||q.length<2)return;
+  INV_T=setTimeout(async()=>{
+    const r=await Cotiza.buscar(q),el=document.getElementById('inv-new');
+    if(r&&el&&el.value.trim()===q)invSug(com.concat(r.filter(m=>!com.some(c=>c.cl===m.cl))).slice(0,6));
+  },400);
+}
+function addInvCripto(cl,ticker,name){
+  clearTimeout(INV_T);
+  const iv={id:'inv'+Date.now().toString(36),name,ticker,cl,isin:'',tipo:'cripto',exch:'',cur:'USD',qty:0,buyPrice:0,fee:0,totalCost:0,curPrice:0,broker:'',buyDate:'',note:''};
+  S.invs.push(iv);saveInvs();apiSetInv(iv);renderTabMas();toast(name+' agregada: poné cuánto tenés');
+  apiCots(true).then(()=>{const q=document.getElementById('iv-'+S.invs.findIndex(x=>x.id===iv.id)+'-qty');if(q&&S.tab===2){q.scrollIntoView({block:'center'});q.focus({preventScroll:true});}});
+}
+// Una cripto que ya estaba, cargada a mano: se elige cuál es y desde ahí se actualiza sola.
+async function invSeguir(id,ix){
+  const iv=S.invs.find(x=>x.id===id);if(!iv)return;
+  const r=await Cotiza.buscar(iv.name),e=document.getElementById('iv-sug-'+ix);if(!e)return;
+  if(!r){toast('Sin conexión. Probá de nuevo en un rato');return;}
+  if(!r.length){toast('No encontramos «'+iv.name+'». Agregala con su nombre completo');return;}
+  e.innerHTML=`<span class="inv-sug-t">¿Cuál es?</span>`+r.map(m=>`<button type="button" class="chip" onclick="invVincular('${ja(id)}','${ja(m.cl)}','${ja(m.ticker)}')">${esc(m.name)} · ${esc(m.ticker)}</button>`).join('');
+}
+function invVincular(id,cl,ticker){
+  const iv=S.invs.find(x=>x.id===id);if(!iv)return;
+  iv.cl=cl;iv.ticker=ticker;saveInvs();apiSetInv(iv);renderTabMas();toast('Listo: el precio se actualiza solo ✓');apiCots(true);
+}
+async function addInv(aMano){
   const el=document.getElementById('inv-new');const n=(el&&el.value||'').trim();
   if(!n){if(el)el.focus();toast('Poné un nombre');return;}
-  const iv={id:'inv'+Date.now().toString(36),name:n,ticker:'',isin:'',tipo:document.getElementById('inv-new-t').value,exch:'',cur:document.getElementById('inv-new-c').value,qty:0,buyPrice:0,fee:0,totalCost:0,curPrice:0,broker:'',buyDate:'',note:''};
+  if(!aMano&&document.getElementById('inv-new-t').value==='cripto'){
+    clearTimeout(INV_T);
+    const r=Cotiza.exacta(Cotiza.comunes(n),n)?Cotiza.comunes(n):await Cotiza.buscar(n),m=Cotiza.exacta(r,n);
+    if(m){addInvCripto(m.cl,m.ticker,m.name);return;}
+    if(r&&r.length){invSug(r,'<button type="button" class="chip" onclick="addInv(true)">Ninguna: cargarla a mano</button>');toast('Elegí cuál es');return;}
+    if(!document.getElementById('inv-new'))return;  // cambió de pantalla mientras buscaba
+  }
+  const iv={id:'inv'+Date.now().toString(36),name:n,ticker:'',isin:'',tipo:document.getElementById('inv-new-t').value,exch:'',cur:document.getElementById('inv-new-c').value,qty:1,buyPrice:0,fee:0,totalCost:0,curPrice:0,broker:'',buyDate:'',note:''};
   S.invs.push(iv);saveInvs();apiSetInv(iv);renderTabMas();toast('Inversión agregada ✓');
 }
 function delInv(id){
@@ -1217,7 +1272,7 @@ function delInv(id){
 // ── Presupuesto ──
 function buildBudgetEditor(){
   const buds=vigenteBudgets(curMonthFirst());
-  let h=`<p class="ed-hint">Un tope por mes para cada categoría. Rige desde este mes; lo anterior queda como historial.</p>`;
+  let h=`<p class="ed-hint">Un tope por mes para cada categoría. Rige desde este mes; lo anterior queda como historial.${ay('tope')}</p>`;
   CAT_E.forEach((c,i)=>{
     const b=buds[c.k];
     h+=`<div class="bset-row"><span class="bset-ico" aria-hidden="true">${c.i}</span><label class="bset-name" for="bud-${i}">${esc(c.k)}${b&&b.fijo?'<span class="fijo-tag">fijo</span>':''}</label><input id="bud-${i}" type="text" class="bset-inp" value="${b?montoTxt(b.monto):''}" placeholder="0" inputmode="decimal" autocomplete="off" onchange="setBudgetInp('${ja(c.k)}',this.value)"><span class="bset-cur">${esc(CUR.sym)}/mes</span></div>`;
@@ -1232,7 +1287,7 @@ function buildCatEditor(){
   const sug=(t==='I'?SUG_INGRESOS:SUG_GASTOS).filter(s=>!arr.some(c=>c.k.toLowerCase()===s.k.toLowerCase()));
   const tab=(k,n,c)=>`<button type="button" role="tab" aria-selected="${t===k}" class="seg-b${t===k?' on':''}" onclick="setCatTab('${k}')">${n} <span class="seg-n">${c}</span></button>`;
   let h=`<div class="seg" role="tablist" aria-label="Tipo de categoría">${tab('E','Gastos',CAT_E.length)}${tab('I','Ingresos',CAT_I.length)}</div>`;
-  h+=`<p class="ed-hint">Tocá el ícono o el nombre para cambiarlo. Si la renombrás, se actualiza en todos tus movimientos.</p>`;
+  h+=`<p class="ed-hint">Tocá el ícono o el nombre para cambiarlo. Si la renombrás, se actualiza en todos tus movimientos. Con ✕ la sacás de la lista: lo que ya anotaste queda.</p>`;
   act.forEach((c,i)=>{
     const k=ja(c.k);
     h+=`<div class="ed-row">
@@ -1335,6 +1390,7 @@ function buildAjustes(){
     :`<label class="conf-sub" for="c-email">Email</label><input class="conf-inp" id="c-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nombre@gmail.com" value="${esc(P.contacto&&P.contacto.email||'')}">`}
     <label class="conf-sub" for="c-tel">Celular</label><div class="conf-row-i" style="margin-top:0"><input class="conf-inp-s" id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="099 123 456" value="${esc(P.contacto&&P.contacto.tel||'')}" aria-describedby="c-tel-err" oninput="document.getElementById('c-tel-err').textContent=''"><button type="button" class="conf-btn" onclick="saveContacto()">OK</button></div><div class="ob-err" id="c-tel-err" role="alert"></div>
     ${sw('sw-promos','Promos y tips por email','Promos exclusivas y tips de finanzas. Te das de baja cuando quieras.',!!(P.contacto&&P.contacto.promos),'setPromos(this.checked)')}
+    ${Cuenta.sesion()&&Cuenta.modo()==='real'?`<button type="button" class="conf-line" onclick="cambiarContrasena()"><span class="cl-t">Cambiar contraseña</span><span class="cl-s">Elegís una nueva, sin esperar ningún email.</span></button>`:''}
     ${Cuenta.sesion()?`<button type="button" class="conf-line" onclick="cerrarSesion()"><span class="cl-t">Cerrar sesión</span><span class="cl-s">${DB.estado().activo?'Tus datos quedan guardados en tu cuenta.':'Tus datos quedan en este celular.'}</span></button>`:''}
   </div>
   <div class="conf-block">
@@ -1396,7 +1452,7 @@ function setModulo(k,v){P.modulos[k]=!!v;guardarPerfil();if(v)apiInvs();renderTa
 function setHideDef(v){P.hideBal=!!v;guardarPerfil();toast(v?'Va a abrir con los montos ocultos':'Va a abrir con los montos a la vista');}
 function empezarDeCero(){
   const nube=DB.estado().activo;
-  const sub=nube?'Se borran tus movimientos, gastos fijos, topes, inversiones, tu celular y la configuración, en tu cuenta y en este celular. Tu cuenta sigue: entrás con tu email y empezás de cero. No se puede deshacer.'
+  const sub=nube?'Se borran tus movimientos, gastos fijos, topes, inversiones, tu celular y la configuración, en tu cuenta y en este celular. Tu cuenta sigue: entrás con tu email y empezás de cero. Para borrar también la cuenta, escribinos: el email está en Privacidad. No se puede deshacer.'
     :'Se borran tus movimientos, gastos fijos, topes, inversiones, tu email y celular y la configuración de este dispositivo. No se puede deshacer.';
   const f=PLAN_EST&&PLAN_EST.fila,paga=nube&&f&&f.estado==='authorized'&&f.proximo_cobro;
   confirmar('¿Borrar todo?',sub+(paga?' Tu plan sigue activo y se sigue cobrando: si no lo querés, cancelalo antes.':''),'Borrar todo',async()=>{
@@ -1435,7 +1491,9 @@ function toggleCollapse(id){
   try{localStorage.setItem('fin_opens',JSON.stringify(opens));}catch(e){}
 }
 
-function updInv(id,f,v){const iv=S.invs.find(x=>x.id===id);if(iv){iv[f]=parseFloat(v)||0;iv.totalCost=invCost(iv);saveInvs();apiSetInv(iv);renderTabMas();}}
+// Acá la coma siempre es decimal: hay cantidades como 1,234 (y así se muestran al volver a abrir).
+function invNum(v){const s=String(v||'');return s.includes(',')&&!s.includes('.')?parseFloat(s.replace(/[^\d,]/g,'').replace(',','.'))||0:montoDe(s)}
+function updInv(id,f,v){const iv=S.invs.find(x=>x.id===id);if(iv){const s=String(v||'').trim();iv[f]=iv.cl&&f==='qty'&&/^\d*\.\d+$/.test(s)?parseFloat(s):invNum(v);iv.totalCost=invCost(iv);saveInvs();apiSetInv(iv);renderTabMas();}}
 function updInvTxt(id,f,v){const iv=S.invs.find(x=>x.id===id);if(iv){iv[f]=String(v||'').trim();saveInvs();apiSetInv(iv);renderTabMas();}}
 function setBudgetInp(cat,v){const n=montoDe(v);apiSetBudget(cat,n);toast(n>0?'Tope guardado ✓':'Tope quitado');}
 
@@ -1532,15 +1590,31 @@ function saveForm(){
   }
 }
 
+// Botoncito "?" al lado de lo que confunde: una explicación corta en el mismo cartel de siempre, con un solo botón.
+const AYUDAS={
+  margen:['Margen real','Lo que te queda después de pagar tus fijos y separar tus topes. Si da negativo, fijate si anotaste tu sueldo.'],
+  cierre:['Cierre probable','Con cuánto terminás el mes si seguís gastando como hasta hoy.'],
+  tope:['Qué es un tope','Lo máximo que querés gastar en algo por mes. Es opcional.'],
+  cuotas:['Compras en cuotas','Anotá el total una sola vez. No anotes después el pago de la tarjeta: se contaría dos veces.'],
+  clave:['Palabra clave','Si anotás un gasto de esa categoría con esta palabra, lo damos por pago. Ejemplo: luz.'],
+  plan:['Pasar al anual','Cancelá el mensual y activá el anual: los días que ya tenés se suman.'],
+  inv:['Cantidad y precio','¿Un plazo fijo? Dejá cantidad 1 y en Compra poné lo que invertiste.'],
+};
+function ay(k){return `<button type="button" class="ay" onclick="ayuda('${k}',event)" aria-label="Ayuda: ${AYUDAS[k][0]}">?</button>`}
+function ayuda(k,e){
+  if(e){e.preventDefault();e.stopPropagation();}
+  confirmar(AYUDAS[k][0],AYUDAS[k][1],'Entendido',()=>{});
+  document.getElementById('conf').classList.add('info');
+  const b=document.getElementById('cc-ok');b.classList.add('neutro');setTimeout(()=>b.focus(),70);
+}
 // Diálogo de confirmación: el de siempre para borrar, o uno con texto propio (confirmar).
-function abrirConf(t,sub,ok,no){document.getElementById('cc-cancel').textContent=no||'Cancelar';document.getElementById('cc-ok').classList.remove('neutro');document.getElementById('cc-ttl').textContent=t||'¿Eliminar?';document.getElementById('cc-sub').textContent=sub||'Esta acción no se puede deshacer.';document.getElementById('cc-ok').textContent=ok||'Eliminar';document.getElementById('conf').classList.add('open');setTimeout(()=>{const b=document.getElementById('cc-cancel');if(b)b.focus()},60);}
+function abrirConf(t,sub,ok,no){document.getElementById('conf').classList.remove('info');document.getElementById('cc-cancel').textContent=no||'Cancelar';document.getElementById('cc-ok').classList.remove('neutro');document.getElementById('cc-ttl').textContent=t||'¿Eliminar?';document.getElementById('cc-sub').textContent=sub||'Esta acción no se puede deshacer.';document.getElementById('cc-ok').textContent=ok||'Eliminar';document.getElementById('conf').classList.add('open');setTimeout(()=>{const b=document.getElementById('cc-cancel');if(b)b.focus()},60);}
 function confirmar(t,sub,ok,fn,no){S.pendDel=null;S.pendDelRec=null;S.pendFn=fn;abrirConf(t,sub,ok,no);}
-function askDel(){S.pendDel=S.editId;S.pendDelRec=null;S.pendFn=null;abrirConf();}
-function quickDel(id){
-  const m=S.movs.find(x=>x.id===id);if(!m)return;
-  const f=mFrom(m.fecha);S.editOM=f.m;S.editOY=f.y;
-  S.pendDel=id;S.pendDelRec=null;S.pendFn=null;
-  abrirConf();
+function askDel(){
+  const m=S.movs.find(x=>x.id===S.editId),q=m&&m.cuotas;
+  S.pendDel=S.editId;S.pendDelRec=null;S.pendFn=null;
+  if(q&&q.de>1)abrirConf('¿Eliminar la cuota '+q.n+' de '+q.de+'?','Se borra solo esta. Las otras quedan en sus meses: si querés sacarlas, borralas ahí.');
+  else abrirConf();
 }
 function closeConf(){document.getElementById('conf').classList.remove('open');S.pendDel=null;S.pendDelRec=null;S.pendFn=null;}
 function doDelete(){
@@ -1582,6 +1656,7 @@ function nubeIniciar(){
   if(_nube||!DB.estado().activo)return;
   _nube=true;
   DB.alCambiar(nubeCambios);
+  DB.alTerminar(syncPintar);
   window.addEventListener('online',()=>DB.sincronizar());
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')nubeVolver();});
 }
@@ -1593,7 +1668,13 @@ async function nubeVolver(){
   const e=await planReleer();
   if(Plan.atrasado(e.fila))planRevisar();
 }
+function syncPintar(){const el=document.getElementById('sync-estado');if(el)el.textContent=syncTexto();}
 function nubeCambios(c){
+  // "Borrar todo" desde otro celular: acá también se arranca de cero. La sesión y lo que ya bajó de la cuenta (findb_) quedan.
+  if(c.borrado&&!c.perfil&&P){
+    Object.keys(localStorage).filter(k=>k.indexOf('fin_')===0&&k!=='fin_sesion'&&k!=='fin_plan_cache').forEach(k=>localStorage.removeItem(k));
+    location.reload();return;
+  }
   if(c.perfil&&c.perfil.onboarded&&P){const id=P.cuentaId;P=c.perfil;if(id&&!P.cuentaId)P.cuentaId=id;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}aplicarPerfil();}
   // Los otros meses se vuelven a leer cuando los abras; el que estás viendo, ya.
   let actual=false;
@@ -1607,7 +1688,8 @@ function nubeCambios(c){
 function syncTexto(){
   const e=DB.estado(),n=e.pendientes===1?'1 cambio':e.pendientes+' cambios';
   if(e.problema==='sin_plan')return'Tus datos están en este celular. Se guardan en tu cuenta cuando se active tu plan.';
-  if(e.pendientes&&e.problema)return'Hay '+n+' sin guardar en tu cuenta. Están en este celular y se suben solos cuando vuelva la conexión.';
+  if(e.pendientes&&e.problema)return'Hay '+n+' sin guardar en tu cuenta. '+(e.pendientes===1?'Está':'Están')+' en este celular: no borres los datos del navegador. '+(e.problema==='sesion'?'Para '+(e.pendientes===1?'guardarlo':'guardarlos')+', volvé a entrar a tu cuenta.'
+    :'Probamos de nuevo '+(e.problema==='red'?'cuando vuelva la conexión.':'en un rato.'));
   if(e.pendientes)return'Guardando '+n+' en tu cuenta…';
   if(e.ultimo)return'✓ Todo guardado en tu cuenta. Lo ves igual desde otro celular.';
   return'Tus datos se guardan en tu cuenta: los ves igual desde otro celular.';

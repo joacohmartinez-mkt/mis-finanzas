@@ -49,7 +49,7 @@ const Cuenta=(function(){
     if(c==='email_address_not_authorized')return{tipo:'otro',msg:'Todavía no podemos mandar emails a esa dirección. Escribinos y te ayudamos.'};
     if(c==='signup_disabled')return{tipo:'otro',msg:'Por ahora no estamos sumando cuentas nuevas.'};
     if(c==='email_not_confirmed')return{tipo:'otro',msg:'Tu cuenta todavía no está confirmada. Escribinos y te ayudamos.'};
-    if(c==='session_not_found'||c==='bad_jwt'||status===401)return{tipo:'sesion',msg:'Tenés que volver a entrar.'};
+    if(c==='session_not_found'||c==='bad_jwt'||c==='reauthentication_needed'||status===401)return{tipo:'sesion',msg:'Tenés que volver a entrar.'};
     return{tipo:'otro',msg:'Algo falló de nuestro lado. Probá de nuevo en un rato.'};
   }
   // Lo que trae el token por dentro (id, email, datos de la cuenta). Sólo se lee: no se valida acá.
@@ -120,6 +120,8 @@ const Cuenta=(function(){
     return llamar('/recover'+(volverA?'?redirect_to='+encodeURIComponent(volverA):''),{email});
   }
   // Volvió desde el link del email: la sesión viene en la dirección. Devuelve null si no hay nada.
+  // La sesión del link recién se guarda cuando cambia la contraseña: si no, quedaría adentro sin saber con qué entrar.
+  let delLink=null;
   function leerLink(hash){
     if(modo()!=='real')return null;
     const q=new URLSearchParams(String(hash||'').replace(/^#/,''));
@@ -131,14 +133,16 @@ const Cuenta=(function(){
     const s=p&&sesionDe({access_token:access,refresh_token:refresh,expires_in:q.get('expires_in'),
       user:{id:p.sub,email:p.email,user_metadata:p.user_metadata}},reloj());
     if(!s)return{ok:false,tipo:q.get('type')||'',error:{tipo:'link',msg:'Ese link no funcionó. Pedí uno nuevo.'}};
-    guardar(s);return{ok:true,tipo:q.get('type')||'',sesion:s};
+    delLink=s;return{ok:true,tipo:q.get('type')||'',sesion:s};
   }
   async function cambiarClave(clave){
     if(!claveOk(clave))return sinClave(clave);
     if(modo()==='prueba')return{ok:true};
-    const s=await sesionValida();
+    const s=delLink||await sesionValida();
     if(!s||s.modo!=='real')return{ok:false,error:errorDe(401,null)};
-    return llamarRuta('/auth/v1/user','PUT',{password:String(clave)},s.access);
+    const r=await llamarRuta('/auth/v1/user','PUT',{password:String(clave)},s.access);
+    if(r.ok&&delLink){guardar(delLink);delLink=null;}
+    return r;
   }
   // Cambia los datos guardados en la cuenta (celular, permiso de promos): si apaga las promos, tiene que quedar apagado en todos lados.
   async function guardarDatos(datos){
@@ -172,7 +176,14 @@ const Cuenta=(function(){
     if(!s||s.modo!=='real')return{ok:false,status:401,error:{tipo:'sesion',msg:'Tenés que volver a entrar.'}};
     // No se pudo renovar por la conexión: con un token vencido la base diría "sin sesión" y lo sacaría de la cuenta.
     if(s.vence<=reloj())return{ok:false,status:0,error:errorDe(0,null)};
-    return llamarRuta(ruta,o.metodo||'POST',o.cuerpo,s.access,o.headers,o.espera);
+    const pedir=t=>llamarRuta(ruta,o.metodo||'POST',o.cuerpo,t,o.headers,o.espera),r=await pedir(s.access);
+    if(r.ok||r.status!==401)return r;
+    // El servidor no tomó la sesión aunque acá no figura vencida (el reloj del celular está mal, o la cerraron): se renueva una vez.
+    let n=sesion();
+    if(n&&n.access===s.access){if(!renovando)renovando=renovar(s).finally(()=>{renovando=null});n=await renovando;}
+    if(!n)return r;
+    // Sin internet para renovarla no se sabe si vale: no se lo saca de la cuenta.
+    return n.access===s.access?{ok:false,status:0,error:errorDe(0,null)}:pedir(n.access);
   }
   async function salir(){
     const s=sesion();

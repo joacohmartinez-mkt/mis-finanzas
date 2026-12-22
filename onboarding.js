@@ -352,8 +352,8 @@ function obGuia(p){
   case 'gasto1':return{d:'Tu app ya está casi lista.',q:'Probemos: ¿cuánto fue tu último gasto?',s:'Aunque sea un café. Así ves cómo funciona.'};
   case 'origen':return{d:OB.gastoOk?'¡Primer gasto anotado! Así de fácil.':'',q:'¿Cómo nos conociste?',s:'Nos ayuda a seguir mejorando la app para vos.'};
   case 'contacto':return Cuenta.sesion()
-    ?{d:nom?'Última, '+nom+'.':'Última.',q:'Completá tus datos',s:'Así te podemos avisar lo importante de tu cuenta.'}
-    :{d:nom?'Última, '+nom+'.':'Última.',q:'Creá tu cuenta',s:'Con tu email y una contraseña entrás a tu app desde cualquier celular.'};
+    ?{d:nom?'Ya casi, '+nom+'.':'Ya casi.',q:'Completá tus datos',s:'Así te podemos avisar lo importante de tu cuenta.'}
+    :{d:nom?'Ya casi, '+nom+'.':'Ya casi.',q:'Creá tu cuenta',s:'Con tu email y una contraseña entrás a tu app desde cualquier celular.'};
   }
   return{q:''};
 }
@@ -629,7 +629,7 @@ const TOUR=[
   {tab:3,nav:'#nav3',zona:()=>document.getElementById('mg-card'),
    t:'En <b>Mes actual</b> ves cuánto te queda libre este mes, después de tus gastos fijos.'},
   {tab:1,nav:'#nav1',zona:()=>document.querySelector('#tc .chart-card'),
-   t:()=>hayMovs()?'En <b>Dashboard</b> ves en qué se te va la plata: por categoría, por día y mes contra mes.':'En <b>Dashboard</b> vas a ver en qué se te va la plata: por categoría, por día y mes contra mes. Se arma solo con lo que anotás.'},
+   t:()=>hayMovs()?'En <b>Análisis</b> ves en qué se te va la plata: por categoría, por día y mes contra mes.':'En <b>Análisis</b> vas a ver en qué se te va la plata: por categoría, por día y mes contra mes. Se arma solo con lo que anotás.'},
   {tab:2,nav:'#nav2',zona:()=>document.querySelector('#tc .collapse'),
    t:'En <b>Más</b> cambiás tus categorías, formas de pago, tu meta y todo lo demás, cuando quieras.'},
   {tab:0,nav:null,zona:()=>document.querySelector('.first-step .fs-btn')||document.querySelector('.action-btns'),

@@ -153,7 +153,7 @@ function pwResumen(){
   if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría ':' categorías ')+(OB&&OB.salto!=null?(cats.length===1?'lista':'listas')+' para usar':'a tu medida'),s:'Anotás cada gasto en dos toques.'});
   if(nF)it.push({i:'📌',t:nF+(nF===1?' gasto fijo':' gastos fijos'),s:'Sabés de entrada cuánto se te va cada mes.'});
   if(meta)it.push({i:'🎯',t:'Meta: ahorrar '+meta+' por mes',s:'Ves cada mes cuánto te falta.'});
-  if(gasto)it.push({i:'✅',t:'Tu primer gasto ya está anotado',s:''});
+  if(gasto)it.push({i:'✅',t:OB?'Tu primer gasto, listo para guardar':'Tu primer gasto ya está anotado',s:''});
   else if(inv)it.push({i:'📈',t:'Tus inversiones',s:'En dólares o en pesos, en el mismo lugar.'});
   it.push({i:'📊',t:'En qué se te fue la plata',s:'Cada mes ves cuánto gastaste y cuánto te queda libre.'});
   return{nombre,items:it};
@@ -356,9 +356,9 @@ function planAvisoLectura(){
 }
 // Todo lo que crea algo nuevo: un movimiento (también "registrar" un fijo), un gasto fijo, una inversión,
 // un tope, o volver a armar la app (puede sumar fijos). Ver, editar y borrar lo que ya estaba sigue andando.
-['openAdd','openAddRec','addInv','setBudgetInp','rehacerOnboarding'].forEach(n=>{
+['openAdd','openAddRec','addInv','addInvCripto','setBudgetInp','catRename','catArch','rehacerOnboarding'].forEach(n=>{
   const f=window[n];if(typeof f!=='function')return;
-  window[n]=function(){if(planSoloLectura()){if(n==='setBudgetInp')renderTabMas();planAvisoLectura();return;}return f.apply(this,arguments);};
+  window[n]=function(){if(planSoloLectura()){if(n==='setBudgetInp'||n==='catRename')renderTabMas();planAvisoLectura();return;}return f.apply(this,arguments);};
 });
 
 // ── Más → Perfil y ajustes → Tu plan ──
@@ -386,7 +386,7 @@ function planAjustesHTML(){
     t=(!f||f.estado==='pending'?'Todavía no activaste tu plan':f.estado==='paused'||f.estado==='authorized'?'No pudimos cobrar tu plan':'Tu plan terminó')+sim;s='Ves y exportás tus datos. Para anotar algo nuevo, activalo.';
     b=`<button type="button" class="conf-line" onclick="planActivar()"><span class="cl-t">Activar plan</span><span class="cl-s">Desde ${esc(pwPlata(Plan.precios().mensual))} por mes.</span></button>`+(viva?cancela('No se te cobra más.'):'');
   }
-  return `<div class="conf-block"><div class="conf-lbl">Tu plan</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
+  return `<div class="conf-block"><div class="conf-lbl">Tu plan${e.nivel==='completo'&&f&&f.estado==='authorized'&&pl==='mensual'?ay('plan'):''}</div><div class="conf-ro">${esc(t)}</div>${s?`<div class="conf-note">${esc(s)}</div>`:''}${b?`<div style="margin-top:10px">${b}</div>`:''}</div>`;
 }
 function planCancelar(){
   const f=PLAN_EST&&PLAN_EST.fila,hasta=planHasta(f);

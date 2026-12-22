@@ -80,10 +80,11 @@ function cuRender(){
   el.className='ob ob-cu ob-cu-'+p+(p==='bienvenida'?' ob-hola':'')+(el.classList.contains('kb')?' kb':'');
   const back=document.getElementById('ob-back');
   // Con la app ya armada en este celular no hay bienvenida a la que volver (de ahí se arma una app de cero).
-  back.hidden=!((p==='email'&&CU.volver&&!(P&&P.onboarded))||p==='olvido');
+  back.hidden=!((p==='email'&&CU.volver&&!(P&&P.onboarded))||p==='olvido'||(p==='nueva'&&CU.desdeAjustes));
   back.onclick=()=>{
     if(!cuListo())return;
     if(p==='olvido'){cuIr('email');return;}
+    if(p==='nueva'){cuCerrar();document.getElementById('app').hidden=false;return;}
     // Vino desde "Creá tu cuenta" del registro: vuelve ahí, con todo lo que ya respondió.
     const b=CU.deBorrador&&obBorradorLeer();
     if(b){abrirOnboarding({borrador:b});return;}
@@ -186,7 +187,7 @@ function cuCta(){
     if(CU.enviado){cta.textContent='Volver a entrar';cta.onclick=()=>{if(cuListo())cuIr('email');};}
     else{cta.textContent=CU.enviando?'Mandando…':'Mandame el link';cta.onclick=cuPedirLink;if(CU.enviando)cta.disabled=true;else apagado(!emailOk(CU.email));}
   }else if(p==='nueva'){
-    cta.textContent=CU.enviando?'Guardando…':'Guardar y entrar';cta.onclick=cuGuardarNueva;
+    cta.textContent=CU.enviando?'Guardando…':CU.desdeAjustes?'Guardar':'Guardar y entrar';cta.onclick=cuGuardarNueva;
     if(CU.enviando)cta.disabled=true;else apagado(!Cuenta.claveOk(CU.clave));
   }else if(p==='sindatos'){
     cta.textContent=CU.enviando?'Buscando tus datos…':'Probar de nuevo';cta.disabled=!!CU.enviando;
@@ -260,7 +261,7 @@ async function cuGuardarNueva(){
   if(!CU)return;
   CU.enviando=false;
   if(!r.ok){
-    if(r.error.tipo==='sesion'){cuAbrir('olvido',{email:CU.email,error:'El link ya venció. Pedí uno nuevo.',modo:'entrar'});return;}
+    if(r.error.tipo==='sesion'){cuAbrir('olvido',{email:CU.email,error:CU.desdeAjustes?'Hace mucho que entraste. Te mandamos un link para cambiarla.':'El link ya venció. Pedí uno nuevo.',modo:'entrar'});return;}
     cuCta();campoErr('cu-clave',r.error.msg);return;
   }
   CU.clave='';toast('Listo: ya tenés tu contraseña nueva');
@@ -394,6 +395,8 @@ function cuOtraCuenta(){
     location.reload();
   });
 }
+// Más → Tu cuenta → Cambiar contraseña: la misma pantalla del link del email, con la sesión que ya tiene.
+function cambiarContrasena(){cuAbrir('nueva',{email:Cuenta.sesion().user.email,modo:'entrar'});CU.desdeAjustes=true;cuRender();}
 // Más → Tu cuenta → Cerrar sesión. Los datos quedan en este celular (y en la cuenta, si hay proyecto).
 function cerrarSesion(){
   const n=DB.estado().activo?DB.estado().pendientes:0;

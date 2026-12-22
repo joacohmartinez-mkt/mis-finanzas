@@ -47,12 +47,14 @@ function fijoPagado(f,movs){
   const clave=(f.clave||'')+','+(f.nombre||'');
   return (movs||[]).filter(m=>m.tipo==='EGRESO'&&m.categoria===f.categoria&&claveMatch(m.motivo,clave)).reduce((a,m)=>a+(parseFloat(m.monto)||0),0);
 }
-// Por fijo: lo pagado este mes, si sigue pendiente, y el estimado
-// (lo pagado; si falta, lo del mes anterior; si no hay, el monto de la lista).
+// Por fijo: lo pagado este mes, si sigue pendiente, y el estimado (lo pagado; si falta, lo más alto entre
+// lo del mes anterior y el monto de la lista).
+// Pagó la mitad o menos (500 de 2.000): es un pago parcial y sigue pendiente por la diferencia. Si pagó más de la mitad se toma
+// como pago entero: las cuentas que cambian todos los meses (UTE, OSE) vienen por menos que lo anotado y no por eso falta plata.
 function fijosEstado(fijos,movs,prevMovs){
   return (fijos||[]).map(f=>{
-    const pagado=fijoPagado(f,movs),pend=pagado<=0;
-    return{f,pagado,pend,est:pend?Math.max(fijoPagado(f,prevMovs),parseFloat(f.monto)||0):pagado};
+    const pagado=fijoPagado(f,movs),monto=parseFloat(f.monto)||0,parcial=pagado>0&&pagado<=monto/2,pend=pagado<=0||parcial;
+    return{f,pagado,pend,parcial,est:parcial?monto-pagado:pend?Math.max(fijoPagado(f,prevMovs),monto):pagado};
   });
 }
 // margen = ingresos − egresos − fijos pendientes − lo que queda de cada tope variable.

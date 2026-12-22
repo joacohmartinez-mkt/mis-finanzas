@@ -19,7 +19,7 @@
 const DB=(function(){
   const PRE='findb_';
   let store=typeof localStorage!=='undefined'?localStorage:null;
-  let cuenta=null,reloj=()=>Date.now(),espera=1500;
+  let cuenta=null,reloj=()=>Date.now(),espera=1500,reintento=15000;
   const C=()=>cuenta||(typeof Cuenta!=='undefined'?Cuenta:null);
   const get=(k,d)=>{try{const v=store.getItem(PRE+k);return v?JSON.parse(v):d}catch(e){return d}};
   const set=(k,v)=>{store.setItem(PRE+k,JSON.stringify(v))};
@@ -52,11 +52,17 @@ const DB=(function(){
     inversiones:{clave:'invs',fila:filaInv,de:invDe,id:iv=>sid(iv.id)}};
 
   // ── Cola de cambios para subir ──
+  // Cuándo se cambió. Nunca antes de lo último que bajó de la cuenta: con el reloj del celular atrasado, la base lo tomaría
+  // por un cambio viejo y lo ignoraría. (Con el reloj adelantado, la base lo baja a su propia hora.)
+  function sello(antes){
+    const cur=(get('sync',null)||{}).cur||{},visto=Math.max(0,...Object.keys(cur).map(t=>Date.parse(cur[t])||0));
+    return Math.max(reloj(),visto+1,antes?antes.fila.modificado+1:0);
+  }
   const sincroniza=()=>{const c=C();return !!(c&&c.modo()==='real')};
   function encolar(t,fila,borrado){
     if(!sincroniza())return;
-    const cola=get('cola',{});
-    cola[t+'|'+fila.id]={t,fila:Object.assign({},fila,{borrado:!!borrado,modificado:reloj()})};
+    const cola=get('cola',{}),k=t+'|'+fila.id;
+    cola[k]={t,fila:Object.assign({},fila,{borrado:!!borrado,modificado:sello(cola[k])})};
     set('cola',cola);programar();
   }
   // Primera vez de este celular con la cuenta: todo lo que hay acá va a la cola.
@@ -209,12 +215,17 @@ const DB=(function(){
     keys.forEach(k=>{if(!cola[k]){const x=Object.assign({},mala[k]);delete x.status;cola[k]=x}});
     set('cola',cola);set('cola_mala',{});
   }
+  // La base devuelve los campos en otro orden: se compara sin mirar el orden, o cada guardado propio parecería un cambio.
+  const orden=(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((o,c)=>{o[c]=v[c];return o},{}):v;
+  const igual=(a,b)=>JSON.stringify(a,orden)===JSON.stringify(b,orden);
   // Lo que bajó de la cuenta se guarda acá. Anota qué cambió para que la app lo muestre.
   function aplicar(t,filas,cb){
     if(!filas.length)return;
     if(t==='perfiles'){
       const f=filas[filas.length-1];
-      if(!f.borrado&&f.datos&&JSON.stringify(f.datos)!==JSON.stringify(get('perfil',null))){set('perfil',f.datos);cb.perfil=f.datos;cb.hay=true}
+      // "Borrar todo" desde otro celular: acá también se saca, con el celular y la configuración.
+      if(f.borrado){if(get('perfil',null)){store.removeItem(PRE+'perfil');cb.borrado=true;cb.hay=true}return}
+      if(f.datos&&!igual(f.datos,get('perfil',null))){set('perfil',f.datos);cb.perfil=f.datos;cb.hay=true}
       return;
     }
     if(t==='movimientos'){
@@ -240,7 +251,7 @@ const DB=(function(){
       const i=arr.findIndex(x=>L.id(x)===sid(f.id));
       if(f.borrado){if(i>=0){arr.splice(i,1);ch=true}return}
       const nuevo=L.de(f);
-      if(i>=0&&JSON.stringify(L.fila(arr[i]))===JSON.stringify(L.fila(nuevo)))return;
+      if(i>=0&&igual(L.fila(arr[i]),L.fila(nuevo)))return;
       if(i>=0)arr[i]=nuevo;else arr.push(nuevo);
       ch=true;
     });
@@ -248,7 +259,7 @@ const DB=(function(){
   }
   // Baja lo que cambió desde la última vez (con 10 s de margen: bajar algo dos veces no hace daño).
   async function bajar(meta){
-    const cb={hay:false,meses:[],perfil:null,budgets:false,fijos:false,invs:false};
+    const cb={hay:false,borrado:false,meses:[],perfil:null,budgets:false,fijos:false,invs:false};
     for(const t of TABLAS){
       const guardado=meta.cur[t];
       let desde=guardado?new Date(Date.parse(guardado)-10000).toISOString():'1970-01-01T00:00:00Z',ultimo=guardado||null;
@@ -287,8 +298,8 @@ const DB=(function(){
     if(down.cambios.hay)oyentes.forEach(fn=>{try{fn(down.cambios)}catch(e){}});
     return up.ok?{ok:true,cambios:down.cambios}:Object.assign({},up,{cambios:down.cambios});
   }
-  let corriendo=null,otraVez=false,tic=null;
-  const oyentes=[];
+  let corriendo=null,otraVez=false,tic=null,fallas=0;
+  const oyentes=[],alFinal=[];
   // Una sola a la vez. Si se pide otra mientras corre, se repite al terminar (para subir lo nuevo).
   function sincronizar(){
     if(!sincroniza())return Promise.resolve({ok:false,motivo:'prueba'});
@@ -300,17 +311,21 @@ const DB=(function(){
       finally{corriendo=null}
       const m=get('sync',null);
       if(m){if(r.ok)m.ultimo=reloj();m.problema=r.ok?'':r.motivo;set('sync',m)}
+      if(r.ok)fallas=0;
+      alFinal.forEach(fn=>{try{fn(r)}catch(e){}});
       return r;
     })();
     return corriendo;
   }
-  function programar(){
+  function programar(ms){
     if(espera<0||typeof setTimeout==='undefined')return;
     clearTimeout(tic);tic=setTimeout(async()=>{
       const r=await sincronizar();
       // Se venció el plan con la app abierta: se vuelve a leer, así aparece el aviso y no sigue anotando algo que no se guarda.
       if(r.motivo==='sin_plan'&&typeof planReleer==='function'&&!planSoloLectura())planReleer();
-    },espera);
+      // Falló la conexión o el servidor: prueba de nuevo sola, cada vez más espaciado (15 s, 30 s… hasta 5 minutos).
+      if((r.motivo==='red'||r.motivo==='servidor')&&estado().pendientes)programar(Math.min(reintento*2**fallas++,3e5));
+    },ms||espera);
     if(tic&&tic.unref)tic.unref();
   }
   // Ajustes → Borrar todo: marca como borrado todo lo de la cuenta (así se borra también en el otro celular).
@@ -332,8 +347,9 @@ const DB=(function(){
     get modo(){return sincroniza()?'supabase':'local'},
     sincronizar,borrarCuenta,estado,deCuenta,
     alCambiar:fn=>{oyentes.push(fn)},
+    alTerminar:fn=>{alFinal.push(fn)},  // después de cada vuelta, haya cambios o no
     _useStore:s=>{store=s},  // para los tests
-    _deps:d=>{if(d.store)store=d.store;if(d.cuenta!==undefined)cuenta=d.cuenta;if(d.reloj)reloj=d.reloj;if(d.espera!==undefined)espera=d.espera;oyentes.length=0;malaRevisada=false;},
+    _deps:d=>{if(d.store)store=d.store;if(d.cuenta!==undefined)cuenta=d.cuenta;if(d.reloj)reloj=d.reloj;if(d.espera!==undefined)espera=d.espera;if(d.reintento)reintento=d.reintento;oyentes.length=alFinal.length=0;malaRevisada=false;},
   };
 })();
 const af=DB.af;
