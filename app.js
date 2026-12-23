@@ -1560,7 +1560,7 @@ function openAdd(){
   movDetalle(false);document.getElementById('mov-body').scrollTop=0;
   document.getElementById('ov-form').classList.add('open');
 }
-// Fecha, detalle y nota: atrás de un toque al anotar; abiertos al editar.
+// Fecha y nota: atrás de un toque al anotar; abiertos al editar.
 function movDetalle(v){
   const d=document.getElementById('mov-det'),b=document.getElementById('mov-mas'),abre=v===undefined?d.hidden:v;
   d.hidden=!abre;b.setAttribute('aria-expanded',abre);b.classList.toggle('on',abre);movMasTxt();

@@ -446,18 +446,21 @@ button,[role="button"]{touch-action:manipulation}
 
 /* ── ANOTAR: todo a la vista en un celular chico ── */
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.sheet-mov .sheet-hdr{gap:12px;padding:10px 14px;border-bottom:0}
+.sheet-mov{max-height:96vh;max-height:96dvh}
+.sheet-mov .sheet-hdr{gap:12px;padding:8px 14px;border-bottom:0}
 .sheet-mov .type-toggle{flex:1;margin:0}
 .sheet-mov .sheet-close{width:36px;height:36px;flex-shrink:0}
 .sheet-mov .sheet-close::after{inset:-4px}
 .sheet-mov .sheet-body{padding:0 14px}
-.sheet-mov .amt-display{padding:0 0 8px;margin-bottom:8px;line-height:1.1}
+.sheet-mov .amt-display{padding:0 0 4px;margin-bottom:0;border-bottom:0;line-height:1.1}
+.mov-desc{min-height:40px;padding:8px 13px;margin-bottom:8px;text-align:center;background:var(--surf)}
 .sheet-mov .cat-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:8px;border-radius:12px}
 .sheet-mov .cat-grid.falta{outline:2px solid var(--red);outline-offset:3px}
 .sheet-mov .ccell{min-height:50px;padding:5px 3px;justify-content:center}
 .sheet-mov .cname{font-size:10.5px}
 .sheet-mov .numpad{margin-bottom:8px}
 .sheet-mov .np{height:44px}
+@media (max-height:660px){.sheet-mov .np{height:42px}}
 .sheet-mov .fg{margin-bottom:10px}.sheet-mov #fg-met{margin-bottom:6px}
 .sheet-mov :is(.chip,.type-btn){position:relative}.sheet-mov :is(.chip,.type-btn)::after{content:'';position:absolute;inset:-4px}
 .sheet-mov .chip{min-height:36px;padding:7px 14px;font-size:13px}

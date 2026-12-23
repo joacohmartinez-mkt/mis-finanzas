@@ -158,7 +158,7 @@ async function legalInicio(){
 }
 
 // ── No recibir más mails ──
-// chanchi.pages.dev/#baja=<código> es el link que va al pie de "Te falta un paso" y del mail del primer día. Anda sin entrar a la cuenta.
+// chanchi.pages.dev/#baja=<código> es el link que va al pie de "Te falta un paso" y del mail del primer día y del resumen de los lunes. Anda sin entrar a la cuenta.
 // Hay que tocar el botón: algunos correos abren solos todos los links para revisarlos, y eso no puede dar de baja a nadie.
 let BAJA=null;
 function bajaInicio(){
@@ -170,7 +170,7 @@ function bajaInicio(){
 function bajaPintar(){
   const e=BAJA.e,cerrar=t=>`<button type="button" class="savebtn suave" onclick="lgCerrar()">${t}</button>`;
   if(e==='listo')return lgPintar('baja','Mails de Chanchi','<h1>Listo, no te escribimos más</h1><p>Si tenés un plan, igual te avisamos antes del primer cobro o si un pago no pasa. Así no te llevás sorpresas.</p>',cerrar('Cerrar'));
-  return lgPintar('baja','Mails de Chanchi',`<h1>¿Dejamos de escribirte?</h1><p>No te mandamos más ayudas para arrancar. Si tenés un plan, igual te avisamos antes del primer cobro o si un pago no pasa.</p>${e==='error'?'<p class="lg-err" role="alert">No pudimos guardarlo. Revisá tu conexión y probá de nuevo.</p>':''}`,
+  return lgPintar('baja','Mails de Chanchi',`<h1>¿Dejamos de escribirte?</h1><p>No te mandamos más ayudas ni el resumen de los lunes. Si tenés un plan, igual te avisamos antes del primer cobro o si un pago no pasa.</p>${e==='error'?'<p class="lg-err" role="alert">No pudimos guardarlo. Revisá tu conexión y probá de nuevo.</p>':''}`,
     `<button type="button" class="savebtn" onclick="bajaPedir()"${e==='va'?' disabled':''}>${e==='va'?'Un segundo…':'No recibir más'}</button>`+cerrar('Seguir recibiendo'));
 }
 async function bajaPedir(){

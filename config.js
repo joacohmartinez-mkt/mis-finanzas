@@ -28,6 +28,6 @@ window.FIN_PLANES = {
 // Textos legales. version: la de terminos.html y privacidad.html (data-version); queda guardada en la cuenta de quien los acepta.
 // email: el de contacto. Tiene que ser el mismo que figura en los textos.
 window.FIN_LEGAL = {
-  version: '2026-12-23',
+  version: '2026-12-24',
   email: 'app.chanchi.uy@gmail.com',
 };
