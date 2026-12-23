@@ -492,6 +492,18 @@ button,[role="button"]{touch-action:manipulation}
 .mo-op{min-height:44px;padding:0 14px;border:1px solid var(--brd);border-radius:11px;background:var(--bg);color:var(--t1);font:500 14px 'Inter',sans-serif;text-align:left;cursor:pointer}
 .mo-op.pri{border-color:var(--blue);background:var(--blue);color:#fff;font-weight:600;text-align:center}
 .mo-no{min-height:44px;border:0;background:none;color:var(--t2);font:500 13.5px 'Inter',sans-serif;cursor:pointer}
+.ant{margin:12px 14px 0;border:1px solid var(--brd);border-radius:var(--r);background:var(--surf)}
+.ant summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;font-size:13px;color:var(--t2);cursor:pointer;list-style:none}
+.ant summary::-webkit-details-marker{display:none}
+.ant summary span{flex:1;min-width:0}
+.ant summary b,.ant-f b{font-size:14px;font-weight:600;color:var(--t1);white-space:nowrap}
+.ant i{width:12px;font-style:normal;font-size:12px;color:var(--t3);text-align:right;transition:transform .2s}
+.ant[open] summary i{transform:rotate(180deg)}
+.ant-d{padding:0 14px 12px}
+.ant-f{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:0;border:0;border-top:1px solid var(--brd);background:none;font:inherit;font-size:13px;color:var(--t1);text-align:left}
+button.ant-f{cursor:pointer}
+.ant-f span{flex:1}.ant-f em{font-style:normal;font-size:12px;color:var(--t2)}.ant-f b.dn{color:var(--redT)}
+.ant-d p{margin:0;padding-top:10px;border-top:1px solid var(--brd);font-size:12px;color:var(--t2)}
 .home-tip-c{width:38px;flex-shrink:0}.home-tip-c svg{display:block;width:100%}
 
 /* ── PRIMER USO (Principal sin movimientos) ── */

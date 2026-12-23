@@ -346,6 +346,8 @@ const DB=(function(){
     on:()=>true,
     get modo(){return sincroniza()?'supabase':'local'},
     sincronizar,borrarCuenta,estado,deCuenta,
+    // Todos los meses que hay, cada uno con sus movimientos. Sale de acá y no de la caché de la app, que solo tiene los meses que se miraron.
+    meses:()=>monthKeys().map(k=>{const p=k.split('_');return{y:+p[1],m:+p[2],movs:get(k,[])}}),
     alCambiar:fn=>{oyentes.push(fn)},
     alTerminar:fn=>{alFinal.push(fn)},  // después de cada vuelta, haya cambios o no
     _useStore:s=>{store=s},  // para los tests

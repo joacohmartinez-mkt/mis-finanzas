@@ -52,6 +52,13 @@ function saldoHoy(movs,hoy){
   (movs||[]).forEach(m=>{if(String(m.fecha)>hoy)return;const v=parseFloat(m.monto)||0;if(m.tipo==='INGRESO')ing+=v;else if(m.tipo==='EGRESO')egr+=v;});
   return{ing,egr,hay:ing-egr};
 }
+// Lo que sobró (o faltó) en cada mes anterior al (y,m) que se mira, del más nuevo al más viejo, y la suma.
+// Un mes con gastos y sin ningún ingreso no suma: no es que gastó de más, es que no anotó lo que cobró.
+function mesesAnteriores(meses,y,m){
+  const filas=(meses||[]).filter(x=>x.movs&&x.movs.length&&x.y*12+x.m<y*12+m).sort((a,b)=>b.y*12+b.m-a.y*12-a.m)
+    .map(x=>{const s=saldoHoy(x.movs,'9999');return{y:x.y,m:x.m,hay:s.hay,sinIng:!s.ing}});
+  return{filas,total:filas.reduce((a,f)=>a+(f.sinIng?0:f.hay),0),hay:filas.some(f=>!f.sinIng)};
+}
 // Días seguidos con algo anotado (o marcado "No gasté"). Si hoy todavía no anotó, la racha sigue viva: se cuenta hasta ayer.
 function racha(dias,hoy){
   const[y,m,d]=hoy.split('-').map(Number),p=n=>String(n).padStart(2,'0');

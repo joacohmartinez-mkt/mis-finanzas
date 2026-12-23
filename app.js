@@ -390,6 +390,17 @@ function renderML(){
 function renderContent(){document.getElementById('app').classList.toggle('oculta',!!S.hideBal);if(S.tab===0)renderTab0();else if(S.tab===1){syncPS();renderTab1();}else if(S.tab===3)renderTab3();else renderTabMas();}
 function toggleBal(){S.hideBal=!S.hideBal;syncPS();renderContent();}
 
+// Lo de los meses anteriores va aparte de "Hoy tenés", con su detalle mes a mes. Se ve recién cuando hay un mes para mostrar.
+function mesesAntHTML(){
+  const x=mesActualCtx(),a=mesesAnteriores(DB.meses(),x.cy,x.cm);
+  if(!a.hay)return'';
+  const HID=S.hideBal?' class="amt-hidden"':'',MAX=12,ver=a.filas.slice(0,MAX),resto=a.filas.slice(MAX).reduce((s,f)=>s+(f.sinIng?0:f.hay),0);
+  return `<details class="ant"${S.antOpen?' open':''} ontoggle="S.antOpen=this.open"><summary><span>${a.total<0?'Te faltó en meses anteriores':'Te sobró de meses anteriores'}</span><b${HID}>${fU(a.total)}</b><i aria-hidden="true">▾</i></summary>
+  <div class="ant-d">${ver.map(f=>`<button type="button" class="ant-f" onclick="irAlMes(${f.y},${f.m})"><span>${MESES[f.m-1]}${f.y===x.cy?'':' '+f.y}</span>${f.sinIng?'<em>Sin ingresos anotados</em>':`<b class="${f.hay<0?'dn':''}${S.hideBal?' amt-hidden':''}">${fU(f.hay)}</b>`}<i aria-hidden="true">›</i></button>`).join('')}
+  ${a.filas.length>MAX?`<div class="ant-f"><span>Antes de eso</span><b${HID}>${fU(resto)}</b><i></i></div>`:''}<p>Va aparte: no está sumado en “Hoy tenés”.</p></div></details>`;
+}
+function irAlMes(y,m){S.year=y;S.month=m;S._prefetchedKey=null;renderML();loadMovs();window.scrollTo(0,0);}
+
 // ── TAB 0: PRINCIPAL ──────────────────────────────────────────────
 function renderTab0(){
   const mes=esMesActual(),mg=mes?margenActual():null;
@@ -422,6 +433,7 @@ function renderTab0(){
       <button class="act-btn ing" onclick="openAddTipo('INGRESO')">▲ Ingreso</button>
     </div>
   </div>`;
+  if(mes)h+=mesesAntHTML();
 
   if(S.loading&&!S.movs.length){h+='<div class="spin"></div>';document.getElementById('tc').innerHTML=h;return;}
   const movs=[...S.movs].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
@@ -1661,7 +1673,7 @@ function guardadoTxt(){
 // Botoncito "?" al lado de lo que confunde: una explicación corta en el mismo cartel de siempre, con un solo botón.
 const AYUDAS={
   margen:['Te queda libre','Lo que te queda después de pagar tus fijos y separar tus topes. Si da negativo, fijate si anotaste tu sueldo.'],
-  hoy:['Hoy tenés','Lo que te entró este mes menos lo que ya gastaste. No suma lo que te sobró de meses anteriores.'],
+  hoy:['Hoy tenés','Lo que te entró este mes menos lo que ya gastaste. Lo que te sobró de meses anteriores va aparte.'],
   cierre:['Proyectado a fin de mes','Con cuánto terminás el mes si pagás lo que falta y seguís gastando como hasta hoy. Los gastos grandes, como el alquiler, cuentan una sola vez.'],
   tope:['Qué es un tope','Lo máximo que querés gastar en algo por mes. Es opcional.'],
   cuotas:['Compras en cuotas','Anotá el total una sola vez. No anotes después el pago de la tarjeta: se contaría dos veces.'],
