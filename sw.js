@@ -18,13 +18,18 @@ async function guardar(pagina){
   if(!usa.length)return;
   const hay=new Set((await c.keys()).map(r=>r.url));
   await Promise.all(usa.filter(u=>!hay.has(u)).map(async u=>{
-    const r=await fetch(u);
+    const r=await fetch(u,{cache:'no-cache'});
     // Si un archivo falta, Cloudflare contesta la portada con un 200: eso no es el archivo.
     if(!r.ok||/text\/html/.test(tipo(r)))throw new Error('no bajó '+u);
     await c.put(u,r);
   }));
   await c.put(INICIO,pagina);
   await Promise.all((await c.keys()).filter(r=>r.url!==INICIO&&!usa.includes(r.url)).map(r=>c.delete(r)));
+  // Al publicar, durante unos segundos algún servidor todavía contesta el archivo anterior con el ?v nuevo, y quedaría
+  // guardado hasta la próxima versión. Por eso los que ya estaban se vuelven a preguntar (casi siempre, "sin cambios").
+  await Promise.all(usa.filter(u=>hay.has(u)).map(async u=>{
+    try{const r=await fetch(u,{cache:'no-cache'});if(r.ok&&!/text\/html/.test(tipo(r)))await c.put(u,r);}catch(e){}
+  }));
 }
 const guardado=async u=>(await caches.open(CAJA)).match(u,{ignoreVary:true});
 
