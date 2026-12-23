@@ -275,7 +275,9 @@ button,[role="button"]{touch-action:manipulation}
 .fp-paid .fp-names{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fp-note{font-size:12px;color:var(--t3);padding:6px 0 2px;line-height:1.45}
 .saldo-row.link{cursor:pointer}
-.saldo-pend{color:rgba(255,255,255,.4);font-size:12px}
+.saldo-det{display:block;margin-top:1px;color:rgba(255,255,255,.55);font-size:11.5px}
+.saldo-breakdown .saldo-val{white-space:nowrap;margin-left:10px}
+.saldo-lbl .ay{border-color:rgba(255,255,255,.22);background:transparent;color:rgba(255,255,255,.7)}
 .fijo-tag{font-size:9px;font-weight:700;color:var(--t3);background:var(--bg);border:1px solid var(--brd);border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:1px;text-transform:uppercase;letter-spacing:.4px}
 .budget-pct{font-size:11px;font-weight:600;width:36px;text-align:right;flex-shrink:0}
 .budget-pct.ok{color:var(--grn)}.budget-pct.warn{color:var(--acc)}.budget-pct.over{color:var(--red)}

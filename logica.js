@@ -46,6 +46,12 @@ function librePorDia(libre,day,dim){
   const n=libre/Math.max(1,dim-day+1);
   return n>=100?Math.floor(n/10)*10:Math.floor(n);
 }
+// Lo que hay hoy: lo que entró menos lo que se gastó hasta hoy. Lo anotado con fecha de más adelante todavía no cuenta.
+function saldoHoy(movs,hoy){
+  let ing=0,egr=0;
+  (movs||[]).forEach(m=>{if(String(m.fecha)>hoy)return;const v=parseFloat(m.monto)||0;if(m.tipo==='INGRESO')ing+=v;else if(m.tipo==='EGRESO')egr+=v;});
+  return{ing,egr,hay:ing-egr};
+}
 // Días seguidos con algo anotado (o marcado "No gasté"). Si hoy todavía no anotó, la racha sigue viva: se cuenta hasta ayer.
 function racha(dias,hoy){
   const[y,m,d]=hoy.split('-').map(Number),p=n=>String(n).padStart(2,'0');
@@ -110,11 +116,24 @@ function proyCat(b,spent,its,dim,day){
 }
 // Cierre probable = ingresos − egresos − fijos pendientes − variables al ritmo del mes.
 // El ritmo sale de lo gastado en categorías no fijas (con o sin tope), sin contar los fijos ya pagados.
-function calcCierre(mg,buds,day,dim){
+// r (de ritmoVar): lo variable y desde qué día se cuenta; sin r, todo lo que no es fijo, desde el 1.
+function calcCierre(mg,buds,day,dim,r){
   const pagCat={};(mg.items||[]).forEach(x=>{pagCat[x.f.categoria]=(pagCat[x.f.categoria]||0)+x.pagado});
   let varT=0;
   Object.keys(mg.catT||{}).forEach(c=>{if(buds&&buds[c]&&buds[c].fijo)return;varT+=Math.max(0,mg.catT[c]-(pagCat[c]||0));});
-  const diario=day>0?varT/day:0,resta=Math.max(0,dim-day),resto=diario*resta;
+  if(r)varT=r.total;
+  const dias=r?day-r.desde+1:day,diario=dias>0?varT/dias:0,resta=Math.max(0,dim-day),resto=diario*resta;
   return{diario,resta,resto,cierre:mg.ing-mg.egr-mg.falta-resto};
+}
+// Lo que gasta día a día hasta hoy, para proyectar el resto del mes. Afuera quedan los fijos y las cuotas (se pagan una vez
+// por mes), lo anotado con fecha de más adelante y los gastos grandes, de más del 15% de lo que entró (el alquiler que no se
+// cargó como fijo, una heladera): pasan una vez, no todos los días. Si es su primer mes, se cuenta desde el primer gasto y no desde el 1:
+// el que arrancó el 20 no gastó cero hasta ahí. null = menos de 3 días, todavía no dice nada.
+function ritmoVar(movs,fijos,buds,conPrevio,day,hoy){
+  const ing=(movs||[]).reduce((a,m)=>a+(m.tipo==='INGRESO'?parseFloat(m.monto)||0:0),0),grande=ing>0?ing*.15:Infinity;
+  const v=(movs||[]).filter(m=>m.tipo==='EGRESO'&&String(m.fecha)<=hoy&&(parseFloat(m.monto)||0)<=grande&&!m.cuotas&&!(buds&&buds[m.categoria]&&buds[m.categoria].fijo)
+    &&!(fijos||[]).some(f=>f.categoria===m.categoria&&claveMatch(m.motivo,(f.clave||'')+','+(f.nombre||''))));
+  const desde=conPrevio?1:v.reduce((a,m)=>Math.min(a,parseInt(String(m.fecha).slice(8,10),10)||a),day);
+  return day-desde<2?null:{desde,total:v.reduce((a,m)=>a+(parseFloat(m.monto)||0),0)};
 }
 // ── /FIJOS + MARGEN ──

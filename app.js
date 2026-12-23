@@ -392,34 +392,30 @@ function toggleBal(){S.hideBal=!S.hideBal;syncPS();renderContent();}
 
 // ── TAB 0: PRINCIPAL ──────────────────────────────────────────────
 function renderTab0(){
-  const ing=S.movs.filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
-  const egr=S.movs.filter(m=>m.tipo==='EGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
-  const bal=ing-egr;
-  const x=mesActualCtx(),mes=esMesActual(),mg=mes?margenActual():null;
+  const mes=esMesActual(),mg=mes?margenActual():null;
+  // En el mes en curso, arriba va lo que hay hoy. En otros meses, con cuánto cerró.
+  const{ing,egr,hay}=saldoHoy(S.movs,mes?todayS():'9999');
   // Este mes todavía no anotó lo que cobra: un saldo negativo en rojo no dice nada. Se muestra lo que gastó y qué falta.
-  const sinIng=mes&&!ing;
-  // Mirando el mes en curso, arriba va lo que queda libre (es lo que se contesta "¿puedo gastar esto?"). En otros meses, el saldo.
-  const libre=mg&&!sinIng?mg.margen:null,num=sinIng?egr:libre===null?bal:libre,dia=libre===null?0:librePorDia(libre,x.day,x.dim);
+  const sinIng=mes&&!mg.ing,num=sinIng?egr:hay;
   const HID=S.hideBal?' amt-hidden':'';
-  const sub=libre===null?'':libre<0?'Es lo que falta para cubrir el mes.':!dia?'':x.day===x.dim?'Hoy es el último día del mes.':`Son <b class="${HID.trim()}">${fU(dia)}</b> por día hasta el ${x.dim}.`;
-  // Lo que ya tiene destino: fijos sin pagar y lo que falta usar de los topes. Con esto la cuenta de arriba cierra.
-  const sepRow=(()=>{
-    if(libre===null||!(mg.nPend||mg.reservado>0))return'';
-    const sep=mg.falta+mg.reservado,pend=mg.nPend?` · ${mg.nPend===1?'1 pago':mg.nPend+' pagos'}`:'';
-    return `<div class="saldo-row link" role="button" tabindex="0" onclick="setTab(3)" onkeydown="if(event.key==='Enter'){this.click()}"><div class="saldo-row-l"><div class="saldo-ico n">◔</div><span>${!mg.reservado?'Falta pagar':mg.nPend?'Falta pagar y topes':'Guardado para tus topes'}<span class="saldo-pend">${pend}</span></span></div><div class="saldo-val${sep?HID:''}">${sep?fU(sep):'Poné el monto'} ›</div></div>`;
-  })();
+  // Aparte, con cuánto termina el mes. En los primeros días todavía no hay ritmo para proyectar: va lo que falta pagar.
+  const pend=mg&&mg.nPend?(mg.nPend===1?'falta 1 pago':`faltan ${mg.nPend} pagos`):'';
+  const irMes=(ico,t,d,v,c)=>`<div class="saldo-row link" role="button" tabindex="0" onclick="setTab(3)" onkeydown="if(event.key==='Enter'){this.click()}"><div class="saldo-row-l"><div class="saldo-ico n">${ico}</div><span>${t}${d?`<span class="saldo-det">${d}</span>`:''}</span></div><div class="saldo-val${c}">${v} ›</div></div>`;
+  const finRow=!mg||sinIng?'':mg.cp&&(mg.cp.resta||mg.falta)
+    ?irMes('◔','Proyectado a fin de mes',[mg.cp.resta?'A tu ritmo':'',pend].filter(Boolean).join(' · ').replace(/^f/,'F'),fU(mg.cp.cierre),(mg.cp.cierre<0?' r':'')+HID)
+    :mg.nPend?irMes('◔','Falta pagar',mg.nPend===1?'1 pago este mes':`${mg.nPend} pagos este mes`,mg.falta?fU(mg.falta):'Poné el monto',mg.falta?HID:''):'';
   let h=`<div class="home-card">
     <div class="saldo-top">
       <button class="saldo-eye" onclick="toggleBal()" title="${S.hideBal?'Mostrar montos':'Ocultar montos'}" aria-label="${S.hideBal?'Mostrar montos':'Ocultar montos'}">${S.hideBal?'👁️':'🙈'}</button>
-      <div class="saldo-lbl">${sinIng?'Gastaste este mes':libre===null?'Saldo total del mes':'Te queda libre este mes'}</div>
+      <div class="saldo-lbl">${sinIng?'Gastaste este mes':mes?'Hoy tenés'+ay('hoy'):'Saldo total del mes'}</div>
       <div class="saldo-num ${sinIng?'zer':num>0?'pos':num<0?'neg':'zer'}${HID}" onclick="toggleBal()">${fU(num)}</div>
-      ${sub?`<div class="saldo-sub">${sub}</div>`:''}
+      ${mes&&!sinIng&&hay<0?'<div class="saldo-sub">Gastaste más de lo que te entró este mes.</div>':''}
     </div>
     <div class="saldo-breakdown">
-      ${sinIng?`<div class="saldo-row link" onclick="openAddTipo('INGRESO')"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>¿Cuánto te queda? Anotá lo que cobrás</div><div class="saldo-val g">›</div></div>`
-      :`<div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>Ingresos</div><div class="saldo-val g${S.hideBal?' amt-hidden':''}" onclick="toggleBal()">${fU(ing)}</div></div>`}
-      <div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico r">↓</div>Gastos</div><div class="saldo-val r${S.hideBal?' amt-hidden':''}" onclick="toggleBal()">${fU(egr)}</div></div>
-      ${sepRow}
+      ${sinIng?`<div class="saldo-row link" onclick="openAddTipo('INGRESO')"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>¿Cuánto tenés? Anotá lo que cobrás</div><div class="saldo-val g">›</div></div>`
+      :`<div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>Ingresos</div><div class="saldo-val g${HID}" onclick="toggleBal()">${fU(ing)}</div></div>`}
+      <div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico r">↓</div>Gastos</div><div class="saldo-val r${HID}" onclick="toggleBal()">${fU(egr)}</div></div>
+      ${finRow}
     </div>
     <div class="action-btns">
       <button class="act-btn egr" onclick="openAddTipo('EGRESO')">▼ Gasto</button>
@@ -942,7 +938,13 @@ function prevMovsActual(){
   }
   return c||[];
 }
-function margenActual(){const x=mesActualCtx();return calcMargen(dataFor(x.cm,x.cy),vigenteBudgets(x.first),S.fijos,prevMovsActual());}
+// mg.cp = con cuánto termina el mes. Es el mismo número en Principal y en Mes actual.
+function margenActual(){
+  const x=mesActualCtx(),movs=dataFor(x.cm,x.cy),buds=vigenteBudgets(x.first),prev=prevMovsActual(),mg=calcMargen(movs,buds,S.fijos,prev);
+  const r=movs.length?ritmoVar(movs,S.fijos,buds,prev.length>0,x.day,todayS()):null;
+  if(r)mg.cp=calcCierre(mg,buds,x.day,x.dim,r);
+  return mg;
+}
 const MG_COL={pag:'#94a3b8',fal:'#d97706',res:'#2563eb',sim:'#ea580c',mar:'#16a34a'};
 function mgCardInner(mg,sim){
   const a=sim?sim.deTope+sim.deMargen:0,res=mg.reservado-(sim?sim.deTope:0),mar=sim?sim.margen:mg.margen;
@@ -950,12 +952,13 @@ function mgCardInner(mg,sim){
   // Recién arranca y todavía no anotó lo que cobra: un número en rojo no dice nada.
   const sin=!mg.ing&&mar<=0;
   const HID=S.hideBal?' amt-hidden':'',REV=S.hideBal?' onclick="toggleBal()"':'';
+  const x=mesActualCtx(),dia=x.day<x.dim?librePorDia(mar,x.day,x.dim):0;
   const seg=(v,c)=>v>0?`<div style="width:${(v/tot*100).toFixed(2)}%;background:${c}"></div>`:'';
   const leg=(c,l,v)=>`<i style="background:${c}"></i><span>${l}</span><b class="${HID.trim()}"${REV}>${v}</b>`;
   return `<div class="mg-lbl">Te queda libre este mes${ay('margen')}</div>
   ${sin?'<div class="mg-num mg-sin">Anotá lo que cobrás</div>\n  <div class="mg-sub">Así te digo cuánto te queda libre este mes.</div>\n  <button type="button" class="fs-link" onclick="openAddTipo(\'INGRESO\')">Anotar un ingreso ›</button>'
     :`<div class="mg-num${mar<0?' dn':''}${HID}"${REV}>${mar<0?'−':'+'}${fU(Math.abs(mar))}</div>
-  <div class="mg-sub">Pagando lo que falta y usando tus topes</div>`}
+  <div class="mg-sub">Pagando lo que falta y tus topes${dia?` · <b class="${HID.trim()}"${REV}>${fU(dia)}</b> por día`:''}</div>`}
   <div class="mg-bar">${seg(mg.egr,MG_COL.pag)}${seg(mg.falta,MG_COL.fal)}${seg(res,MG_COL.res)}${seg(a,MG_COL.sim)}${seg(mar,MG_COL.mar)}</div>
   <div class="mg-leg">${leg(MG_COL.pag,'Ya pagado',fU(mg.egr))}${leg(MG_COL.fal,'Falta pagar',fU(mg.falta))}${leg(MG_COL.res,'Reservado en topes',fU(res))}${a>0?leg(MG_COL.sim,'Gasto simulado',fU(a)):''}${sin?'':leg(MG_COL.mar,'Libre',(mar<0?'−':'')+fU(Math.abs(mar)))}</div>${mg.cp&&!sin?cierreRow(mg.cp,a,HID,REV):''}`;
 }
@@ -963,7 +966,7 @@ function cierreRow(cp,a,HID,REV){
   const v=cp.cierre-a;
   const dias=cp.resta===0?'último día del mes':cp.resta===1?'el día que queda':`los ${cp.resta} días que quedan`;
   const sub=cp.resta===0?'Fijos que faltan · '+dias:`Fijos que faltan + ~${fU(Math.round(cp.diario))}/día en variables ${dias}`;
-  return `<div class="mg-cp"><div><div class="mg-cp-l">Cierre probable a tu ritmo${ay('cierre')}</div><div class="mg-cp-s${HID}"${REV}>${sub}</div></div><b class="${v<0?'dn':''}${HID}"${REV}>${v<0?'−':'+'}${fU(Math.abs(v))}</b></div>`;
+  return `<div class="mg-cp"><div><div class="mg-cp-l">Proyectado a fin de mes${ay('cierre')}</div><div class="mg-cp-s${HID}"${REV}>${sub}</div></div><b class="${v<0?'dn':''}${HID}"${REV}>${v<0?'−':'+'}${fU(Math.abs(v))}</b></div>`;
 }
 function simRes(mg){
   const a=montoDe(S.simAmt);
@@ -1024,8 +1027,7 @@ function renderTab3(){
   const HID=S.hideBal?' amt-hidden':'';
   const REV=S.hideBal?' onclick="event.stopPropagation();toggleBal()"':'';
   const buds=vigenteBudgets(first);
-  const mg=calcMargen(movs,buds,S.fijos,prevMovsActual());
-  if(day>2&&movs.length)mg.cp=calcCierre(mg,buds,day,dim);
+  const mg=margenActual();
   S._mg=mg;
   let h=`<div class="sem-day">Día ${day} de ${dim}</div>
   <div class="chart-card" id="mg-card">${mgCardInner(mg,simRes(mg).s)}</div>
@@ -1650,16 +1652,17 @@ function saveForm(){
   }
 }
 
-// Al guardar, lo que cambió: cuánto le queda libre. Con los montos ocultos o sin ingresos, solo que se guardó.
+// Al guardar, lo que cambió: cuánto tiene hoy. Con los montos ocultos, sin ingresos o en rojo, solo que se guardó.
 function guardadoTxt(){
-  const mg=esMesActual()&&!S.hideBal?margenActual():null;
-  return mg&&mg.ing&&mg.margen>0?'✓ Te quedan '+fU(mg.margen)+' libres':'Guardado ✓';
+  const h=esMesActual()&&!S.hideBal?saldoHoy(S.movs,todayS()):null;
+  return h&&h.ing&&h.hay>0?'✓ Hoy tenés '+fU(h.hay):'Guardado ✓';
 }
 
 // Botoncito "?" al lado de lo que confunde: una explicación corta en el mismo cartel de siempre, con un solo botón.
 const AYUDAS={
   margen:['Te queda libre','Lo que te queda después de pagar tus fijos y separar tus topes. Si da negativo, fijate si anotaste tu sueldo.'],
-  cierre:['Cierre probable','Con cuánto terminás el mes si seguís gastando como hasta hoy.'],
+  hoy:['Hoy tenés','Lo que te entró este mes menos lo que ya gastaste. No suma lo que te sobró de meses anteriores.'],
+  cierre:['Proyectado a fin de mes','Con cuánto terminás el mes si pagás lo que falta y seguís gastando como hasta hoy. Los gastos grandes, como el alquiler, cuentan una sola vez.'],
   tope:['Qué es un tope','Lo máximo que querés gastar en algo por mes. Es opcional.'],
   cuotas:['Compras en cuotas','Anotá el total una sola vez. No anotes después el pago de la tarjeta: se contaría dos veces.'],
   clave:['Palabra clave','Si anotás un gasto de esa categoría con esta palabra, lo damos por pago. Ejemplo: luz.'],

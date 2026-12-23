@@ -627,9 +627,9 @@ async function obTerminar(){
 // No se puede saltear; "fin_tour" se guarda recién al terminar.
 const TOUR=[
   {tab:0,nav:'#nav0',zona:()=>document.querySelector('.action-btns'),
-   t:'Esta es <b>Principal</b>. Con estos dos botones anotás cada gasto o ingreso: es lo único que tenés que hacer todos los días.'},
+   t:'Esta es <b>Principal</b>: arriba ves cuánto tenés hoy. Con estos dos botones anotás cada gasto o ingreso: es lo único que tenés que hacer todos los días.'},
   {tab:3,nav:'#nav3',zona:()=>document.getElementById('mg-card'),
-   t:'En <b>Mes actual</b> ves de dónde sale lo que te queda libre y qué te falta pagar.'},
+   t:'En <b>Mes actual</b> ves con cuánto llegás a fin de mes y qué te falta pagar.'},
   {tab:1,nav:'#nav1',zona:()=>document.querySelector('#tc .chart-card'),
    t:()=>hayMovs()?'En <b>Análisis</b> ves en qué se te va la plata: por categoría, por día y mes contra mes.':'En <b>Análisis</b> vas a ver en qué se te va la plata: por categoría, por día y mes contra mes. Se arma solo con lo que anotás.'},
   {tab:2,nav:'#nav2',zona:()=>document.querySelector('#tc .collapse'),
