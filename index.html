@@ -35,15 +35,15 @@
 <meta property="og:image:alt" content="Chanchi, el chanchito alcancía, con un gasto del súper y lo que te queda libre">
 <meta name="twitter:card" content="summary_large_image">
 <!-- Ícono de Chanchi: pantalla de inicio (iPhone y Android) y pestaña del navegador -->
-<link rel="manifest" href="manifest.webmanifest?v=20261223b">
-<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261223b">
-<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261223b">
+<link rel="manifest" href="manifest.webmanifest?v=20261223c">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261223c">
+<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261223c">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- ?v= obliga al navegador a bajar la versión nueva: cambiarlo en cada cambio de CSS o JS -->
-<link rel="stylesheet" href="estilos.css?v=20261223b">
-<link rel="stylesheet" href="legal.css?v=20261223b">
+<link rel="stylesheet" href="estilos.css?v=20261223c">
+<link rel="stylesheet" href="legal.css?v=20261223c">
 </head>
 <body>
 
@@ -76,30 +76,37 @@
 
 <!-- FORM MOV -->
 <div class="ov" id="ov-form" onclick="closeOv(event,'ov-form')">
-  <div class="sheet">
-    <div class="handle"></div>
+  <!-- Monto, categoría y Guardar entran juntos en un celular chico (375×630): es lo que se hace todos los días. -->
+  <div class="sheet sheet-mov" role="dialog" aria-modal="true" aria-labelledby="form-ttl">
     <div class="sheet-hdr">
-      <span class="sheet-ttl" id="form-ttl">Nuevo movimiento</span>
-      <button class="sheet-close" onclick="closeOv(null,'ov-form')" aria-label="Cerrar">×</button>
-    </div>
-    <div class="sheet-body">
+      <span class="vh" id="form-ttl">Nuevo movimiento</span>
       <div class="type-toggle">
         <button class="type-btn ae" id="tb-e" onclick="setTipo('EGRESO')">▼ Gasto</button>
         <button class="type-btn" id="tb-i" onclick="setTipo('INGRESO')">▲ Ingreso</button>
       </div>
+      <button class="sheet-close" onclick="closeOv(null,'ov-form')" aria-label="Cerrar">×</button>
+    </div>
+    <div class="sheet-body" id="mov-body">
       <div class="amt-display">
         <span class="amt-cur cur-sym">$U</span><span class="amt-num" id="amt-num">0</span>
       </div>
+      <div class="cat-grid" id="catgrid" role="group" aria-label="Categoría"></div>
       <div class="numpad">
         <button class="np" onclick="npP('1')">1</button><button class="np" onclick="npP('2')">2</button><button class="np" onclick="npP('3')">3</button>
         <button class="np" onclick="npP('4')">4</button><button class="np" onclick="npP('5')">5</button><button class="np" onclick="npP('6')">6</button>
         <button class="np" onclick="npP('7')">7</button><button class="np" onclick="npP('8')">8</button><button class="np" onclick="npP('9')">9</button>
         <button class="np" onclick="npP('.')" aria-label="Coma decimal">,</button><button class="np" onclick="npP('0')">0</button><button class="np del" onclick="npDel()" aria-label="Borrar">⌫</button>
       </div>
-      <div class="fg"><label class="fg-lbl" for="f-motivo">Motivo</label><input class="fi" type="text" id="f-motivo" placeholder="¿En qué?" autocomplete="off"></div>
-      <div class="fg"><label class="fg-lbl">Categoría</label><div class="cat-grid" id="catgrid"></div></div>
+      <div class="fg" id="fg-met"><div class="chips" id="met-chips" role="group" aria-label="Forma de pago"></div></div>
+      <div class="fg" id="fg-cuotas" hidden>
+        <div class="fg-lbl"><span id="cuota-lbl">Cuotas</span><button type="button" class="ay" onclick="ayuda('cuotas',event)" aria-label="Ayuda: Compras en cuotas">?</button></div>
+        <div class="chips" id="cuota-chips" role="group" aria-labelledby="cuota-lbl"></div>
+        <p class="cuota-hint" id="cuota-hint" aria-live="polite"></p>
+      </div>
+      <div id="mov-det" hidden>
+      <div class="fg"><label class="fg-lbl" for="f-motivo">Detalle</label><input class="fi" type="text" id="f-motivo" placeholder="¿En qué? (opcional)" autocomplete="off"></div>
       <div class="fg">
-        <label class="fg-lbl">Fecha</label>
+        <span class="fg-lbl">Fecha</span>
         <div class="chips">
           <div class="chip s" id="dc-h" onclick="setFecha('h')">Hoy</div>
           <div class="chip" id="dc-a" onclick="setFecha('a')">Ayer</div>
@@ -107,18 +114,13 @@
         </div>
         <input type="date" id="dhidden" onchange="setFechaCustom(this.value)" style="display:none;margin-top:8px;width:100%;border:1px solid var(--brd);border-radius:10px;padding:10px 13px;font-family:'Inter',sans-serif;font-size:16px;color:var(--t1);background:var(--bg);outline:none;transition:border-color .15s">
       </div>
-      <div class="fg" id="fg-met">
-        <span class="fg-lbl">Método</span>
-        <div class="chips" id="met-chips"></div>
-      </div>
-      <div class="fg" id="fg-cuotas" hidden>
-        <div class="fg-lbl"><span id="cuota-lbl">Cuotas</span><button type="button" class="ay" onclick="ayuda('cuotas',event)" aria-label="Ayuda: Compras en cuotas">?</button></div>
-        <div class="chips" id="cuota-chips" role="group" aria-labelledby="cuota-lbl"></div>
-        <p class="cuota-hint" id="cuota-hint" aria-live="polite"></p>
-      </div>
       <div class="fg"><label class="fg-lbl" for="f-nota">Nota <span style="font-weight:400;text-transform:none;font-size:10px;color:var(--t3)">(opcional)</span></label><input class="fi" type="text" id="f-nota" placeholder="Detalle extra…"></div>
-      <button class="savebtn" onclick="saveForm()">Guardar</button>
       <button class="delbtn" id="del-btn" onclick="askDel()" style="display:none">🗑 Eliminar movimiento</button>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <button type="button" class="mov-mas" id="mov-mas" onclick="movDetalle()" aria-expanded="false" aria-controls="mov-det"><b id="mov-mas-t">📅 Hoy</b><span>Fecha y detalle</span></button>
+      <button class="savebtn" id="mov-ok" onclick="saveForm()">Guardar</button>
     </div>
   </div>
 </div>
@@ -176,6 +178,10 @@
     </div>
   </div>
 </div>
+<!-- Por qué se va: un toque, y siempre se puede seguir sin responder -->
+<div class="conf-dial" id="motivos" onclick="if(event.target===this)motivosCerrar()" role="dialog" aria-modal="true" aria-labelledby="mo-ttl" aria-describedby="mo-sub">
+  <div class="conf-card"><div class="cc-ttl" id="mo-ttl" tabindex="-1" style="outline:none"></div><p class="cc-sub" id="mo-sub"></p><div class="mo-ops" id="mo-ops"></div></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <!-- ONBOARDING (una sola vez) -->
@@ -194,20 +200,20 @@
   </div>
 </div>
 
-<script src="config.js?v=20261223b"></script>
-<script src="catalogo.js?v=20261223b"></script>
-<script src="logica.js?v=20261223b"></script>
-<script src="datos.js?v=20261223b"></script>
-<script src="cotiza.js?v=20261223b"></script>
-<script src="app.js?v=20261223b"></script>
-<script src="cuenta.js?v=20261223b"></script>
-<script src="plan.js?v=20261223b"></script>
-<script src="embudo.js?v=20261223b"></script>
-<script src="onboarding.js?v=20261223b"></script>
-<script src="acceso.js?v=20261223b"></script>
-<script src="paywall.js?v=20261223b"></script>
-<script src="instalar.js?v=20261223b"></script>
-<script src="legal.js?v=20261223b"></script>
+<script src="config.js?v=20261223c"></script>
+<script src="catalogo.js?v=20261223c"></script>
+<script src="logica.js?v=20261223c"></script>
+<script src="datos.js?v=20261223c"></script>
+<script src="cotiza.js?v=20261223c"></script>
+<script src="app.js?v=20261223c"></script>
+<script src="cuenta.js?v=20261223c"></script>
+<script src="plan.js?v=20261223c"></script>
+<script src="embudo.js?v=20261223c"></script>
+<script src="onboarding.js?v=20261223c"></script>
+<script src="acceso.js?v=20261223c"></script>
+<script src="paywall.js?v=20261223c"></script>
+<script src="instalar.js?v=20261223c"></script>
+<script src="legal.js?v=20261223c"></script>
 <script>inicio().then(legalInicio)</script>
 </body>
 </html>

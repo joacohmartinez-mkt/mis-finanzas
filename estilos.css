@@ -73,7 +73,7 @@ button,[role="button"]{touch-action:manipulation}
   box-shadow:0 8px 32px rgba(0,0,0,.22);
   overflow:hidden;
 }
-.saldo-top{padding:22px 20px 18px;position:relative}
+.saldo-top{padding:18px 20px 16px;position:relative}
 .saldo-lbl{font-size:11px;font-weight:500;color:rgba(255,255,255,.45);margin-bottom:8px;letter-spacing:.3px;text-transform:uppercase}
 .saldo-eye{position:absolute;top:15px;right:14px;width:40px;height:40px;border:none;background:rgba(255,255,255,.06);border-radius:9px;color:rgba(255,255,255,.55);font-size:16px;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,color .2s}
 .saldo-eye:active{background:rgba(255,255,255,.14);color:#fff}
@@ -427,6 +427,7 @@ button,[role="button"]{touch-action:manipulation}
 .delbtn{width:100%;padding:12px;border-radius:11px;border:1px solid var(--red);background:var(--redl);color:var(--red);font-family:'Inter',sans-serif;font-size:13px;font-weight:600;cursor:pointer;margin-bottom:8px;transition:opacity .15s}
 .delbtn:active{opacity:.75}
 .conf-dial{position:fixed;inset:0;background:rgba(0,0,0,.48);z-index:var(--z-dialog);display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;pointer-events:none;transition:opacity .15s}
+.conf-dial:not(.open){visibility:hidden;transition:opacity .15s,visibility 0s .15s}
 .conf-dial.open{opacity:1;pointer-events:all}
 .conf-card{background:var(--surf);border-radius:16px;padding:22px;width:100%;max-width:280px;box-shadow:var(--sh2)}
 .cc-ttl{font-size:16px;font-weight:700;margin-bottom:6px}
@@ -442,6 +443,51 @@ button,[role="button"]{touch-action:manipulation}
 .chip,.ccell,.act-btn,.savebtn{transition:background .14s,color .14s,border-color .14s,transform .12s var(--ease)}
 .amt-cur{margin-right:4px}
 .rec-card-amt .sin-monto{font-size:12px;font-weight:600;color:var(--blue)}
+
+/* ── ANOTAR: todo a la vista en un celular chico ── */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.sheet-mov .sheet-hdr{gap:12px;padding:10px 14px;border-bottom:0}
+.sheet-mov .type-toggle{flex:1;margin:0}
+.sheet-mov .sheet-close{width:36px;height:36px;flex-shrink:0}
+.sheet-mov .sheet-close::after{inset:-4px}
+.sheet-mov .sheet-body{padding:0 14px}
+.sheet-mov .amt-display{padding:0 0 8px;margin-bottom:8px;line-height:1.1}
+.sheet-mov .cat-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:8px;border-radius:12px}
+.sheet-mov .cat-grid.falta{outline:2px solid var(--red);outline-offset:3px}
+.sheet-mov .ccell{min-height:50px;padding:5px 3px;justify-content:center}
+.sheet-mov .cname{font-size:10.5px}
+.sheet-mov .numpad{margin-bottom:8px}
+.sheet-mov .np{height:44px}
+.sheet-mov .fg{margin-bottom:10px}.sheet-mov #fg-met{margin-bottom:6px}
+.sheet-mov :is(.chip,.type-btn){position:relative}.sheet-mov :is(.chip,.type-btn)::after{content:'';position:absolute;inset:-4px}
+.sheet-mov .chip{min-height:36px;padding:7px 14px;font-size:13px}
+.mov-mas{flex:0 0 116px;min-height:48px;padding:4px 6px;border:1px solid var(--brd);border-radius:12px;background:var(--bg);font:500 11px/1.3 'Inter',sans-serif;color:var(--t2);cursor:pointer}
+.mov-mas b{display:block;font-size:13.5px;font-weight:600;color:var(--t1)}
+.mov-mas.on{border-color:var(--blue);background:var(--bluel)}
+#mov-det{border-top:1px solid var(--brd);padding-top:12px;margin-top:2px}
+.sheet-foot{display:flex;gap:10px;flex-shrink:0;padding:8px 14px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--brd);background:var(--surf)}
+.sheet-foot .savebtn{margin:0;flex:1}
+@media (max-height:600px){.sheet-mov .np{height:40px}.sheet-mov .numpad{gap:5px}.sheet-mov .ccell{min-height:48px;padding:4px 3px}}
+
+/* ── PRINCIPAL: cuánto es por día y el aviso de que ya hay análisis ── */
+.saldo-sub{margin-top:9px;font-size:13.5px;color:rgba(255,255,255,.72);line-height:1.35}
+.saldo-sub b{color:#fff;font-weight:600}
+.home-tip{display:flex;align-items:center;gap:10px;width:calc(100% - 28px);margin:12px 14px 0;padding:10px 12px;border:1px solid #bfdbfe;border-radius:var(--r);background:var(--bluel);color:var(--t1);font:inherit;text-align:left;cursor:pointer}
+.home-tip>span:nth-child(2){flex:1;min-width:0;font-size:12.5px;color:var(--t2);line-height:1.35}
+.home-tip b{display:block;font-size:13.5px;color:var(--t1)}
+.home-tip.racha{border-color:var(--brd);background:var(--surf);cursor:default}
+.racha-btn{flex-shrink:0;min-height:44px;padding:0 14px;border:1.5px solid var(--grn);border-radius:22px;background:var(--grnl);color:var(--grnT);font:600 13px 'Inter',sans-serif;cursor:pointer}
+.racha-sem{display:flex;gap:4px;flex-shrink:0}
+.racha-sem i{width:17px;font-style:normal;font-size:10px;font-weight:600;color:var(--t2);text-align:center}
+.racha-sem i::after{content:'';display:block;width:15px;height:15px;margin:3px auto 0;border-radius:50%;background:var(--brd)}
+.racha-sem i.on::after{content:'✓';background:var(--grn);color:#fff;font-size:10px;font-weight:800;line-height:15px}
+.racha-sem i.fut{opacity:.55}
+/* Por qué se va */
+.mo-ops{display:flex;flex-direction:column;gap:8px}
+.mo-op{min-height:44px;padding:0 14px;border:1px solid var(--brd);border-radius:11px;background:var(--bg);color:var(--t1);font:500 14px 'Inter',sans-serif;text-align:left;cursor:pointer}
+.mo-op.pri{border-color:var(--blue);background:var(--blue);color:#fff;font-weight:600;text-align:center}
+.mo-no{min-height:44px;border:0;background:none;color:var(--t2);font:500 13.5px 'Inter',sans-serif;cursor:pointer}
+.home-tip-c{width:38px;flex-shrink:0}.home-tip-c svg{display:block;width:100%}
 
 /* ── PRIMER USO (Principal sin movimientos) ── */
 .first-step{background:var(--surf);border:1px solid var(--brd);border-radius:var(--r);margin:14px 14px 0;padding:20px 18px;box-shadow:var(--sh)}

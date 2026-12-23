@@ -31,6 +31,31 @@ function pctTicks(mn,mx){
 }
 // ── /COTIZACIONES
 
+// ── ANOTAR Y PRINCIPAL (lógica pura) — testeada en tests/anotar.test.js ──
+// Categorías que entran en la ficha sin bajar. Si no entran todas, quedan las que más se usan (y la elegida), en el orden de siempre:
+// así cada una está en su lugar. Las demás, atrás de "Más".
+function catsVista(cats,max,uso,sel){
+  if(cats.length<=max)return cats;
+  const pts=c=>c.k===sel?Infinity:(uso&&uso[c.k])||0;
+  const ok=new Set(cats.map((c,i)=>({k:c.k,i,p:pts(c)})).sort((a,b)=>a.p===b.p?a.i-b.i:b.p-a.p).slice(0,max-1).map(x=>x.k));
+  return cats.filter(c=>ok.has(c.k));
+}
+// Lo que queda libre repartido en los días que faltan, contando hoy. Redondea para abajo: nunca dice de más.
+function librePorDia(libre,day,dim){
+  if(!(libre>0))return 0;
+  const n=libre/Math.max(1,dim-day+1);
+  return n>=100?Math.floor(n/10)*10:Math.floor(n);
+}
+// Días seguidos con algo anotado (o marcado "No gasté"). Si hoy todavía no anotó, la racha sigue viva: se cuenta hasta ayer.
+function racha(dias,hoy){
+  const[y,m,d]=hoy.split('-').map(Number),p=n=>String(n).padStart(2,'0');
+  const hace=k=>{const x=new Date(y,m-1,d-k);return x.getFullYear()+'-'+p(x.getMonth()+1)+'-'+p(x.getDate())};
+  const on=dias.has(hoy),dow=(new Date(y,m-1,d).getDay()+6)%7;
+  let n=0;for(let k=on?0:1;dias.has(hace(k));k++)n++;
+  return{n,hoy:on,semana:[...'LMMJVSD'].map((l,i)=>({l,on:i<=dow&&dias.has(hace(dow-i)),fut:i>dow}))};
+}
+// ── /ANOTAR Y PRINCIPAL
+
 // ── FIJOS + MARGEN (lógica pura) — testeada en tests/margen.test.js, sin S ni DOM ──
 function normTxt(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')}
 // La clave tiene que arrancar una palabra; las de menos de 4 letras, ser la palabra entera

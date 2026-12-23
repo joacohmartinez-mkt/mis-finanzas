@@ -48,6 +48,7 @@ function limpiarPerfil(p){
   [...(p.catsE||[]),...(p.catsI||[])].forEach(c=>{c.i=ic(c.i,'🏷️');if(!/^#[0-9a-f]{3,8}$/i.test(c.c||''))delete c.c;});
   (p.metodos||[]).forEach(m=>{m.i=ic(m.i,'💳')});
   if(p.goal)p.goal.amt=Number(p.goal.amt)||0;
+  if(p.sinGasto)p.sinGasto=[].concat(p.sinGasto).filter(d=>/^\d{4}-\d\d-\d\d$/.test(d));
 }
 function aplicarPerfil(){
   limpiarPerfil(P);
@@ -81,6 +82,34 @@ function dejarAbierta(id){const o=JSON.parse(localStorage.getItem('fin_opens')||
 function abrirMas(id){dejarAbierta(id);setTab(2);const el=document.getElementById('col-'+id);if(el)el.scrollIntoView({block:'start'});}
 // ¿Cargó algo alguna vez? (en cualquier mes)
 function hayMovs(){return Object.keys(localStorage).some(k=>{if(k.indexOf('fin_m_')!==0)return false;try{return (JSON.parse(localStorage.getItem(k))||[]).length>0}catch(e){return false}})}
+// Con 3 gastos anotados el análisis ya dice algo: se avisa una vez en Principal, hasta que lo mira.
+const UMBRAL_AN=3;
+function gastosAnotados(){let n=0;Object.keys(localStorage).forEach(k=>{if(k.indexOf('fin_m_')===0)try{n+=(JSON.parse(localStorage.getItem(k))||[]).filter(m=>m.tipo==='EGRESO').length}catch(e){}});return n}
+function verAnalisis(){
+  try{
+    if(gastosAnotados()<UMBRAL_AN)return false;
+    if(typeof Embudo!=='undefined')Embudo.paso('gastos_3');
+    return !localStorage.getItem('fin_vio_an');
+  }catch(e){return false}
+}
+// Racha: los días con algo anotado, más los que marcó "No gasté" (van en su perfil, así están en todos sus celulares).
+function rachaHoy(){
+  const dias=new Set(P&&P.sinGasto||[]);
+  Object.keys(localStorage).forEach(k=>{if(k.indexOf('fin_m_')===0)try{(JSON.parse(localStorage.getItem(k))||[]).forEach(m=>dias.add(m.fecha))}catch(e){}});
+  return racha(dias,todayS());
+}
+function rachaHTML(){
+  if(planSoloLectura())return'';
+  const r=rachaHoy(),seg=r.n===1?'1 día seguido':r.n+' días seguidos';
+  const t=!r.hoy?['¿Gastaste algo hoy?',r.n?'Llevás '+seg+'.':'Anotalo y arrancás tu racha.']:r.n===1?['Hoy ya está','Mañana seguís.']:[seg,'Así no se te escapa nada.'];
+  const der=!r.hoy?'<button type="button" class="racha-btn" onclick="hoyNoGaste()">No gasté</button>'
+    :`<span class="racha-sem" role="img" aria-label="Esta semana anotaste ${r.semana.filter(d=>d.on).length} de 7 días">${r.semana.map(d=>`<i class="${d.on?'on':d.fut?'fut':''}">${d.l}</i>`).join('')}</span>`;
+  return `<div class="home-tip racha"><span class="home-tip-c" aria-hidden="true">${CHANCHI}</span><span><b>${t[0]}</b><span>${t[1]}</span></span>${der}</div>`;
+}
+function hoyNoGaste(){
+  const h=todayS();P.sinGasto=[...new Set([...(P.sinGasto||[]),h])].slice(-60);
+  guardarPerfil();renderContent();toast('¡Bien ahí! Un día sin gastar ✓');
+}
 // ── FORMAT ────────────────────────────────────────────────────────
 function fU(n){const a=Math.abs(n),s=n<0?'-':'';return s+CUR.sym+'\u202f'+Math.round(a).toLocaleString(CUR.loc)}
 function fUSD(n){return 'US$\u202f'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
@@ -366,28 +395,31 @@ function renderTab0(){
   const ing=S.movs.filter(m=>m.tipo==='INGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
   const egr=S.movs.filter(m=>m.tipo==='EGRESO').reduce((a,m)=>a+parseFloat(m.monto||0),0);
   const bal=ing-egr;
+  const x=mesActualCtx(),mes=esMesActual(),mg=mes?margenActual():null;
   // Este mes todavía no anotó lo que cobra: un saldo negativo en rojo no dice nada. Se muestra lo que gastó y qué falta.
-  const sinIng=!ing&&egr>0&&esMesActual();
-  // Margen real: sólo viendo el mes en curso y con algo configurado (topes o fijos)
-  const mgRow=(()=>{
-    const x=mesActualCtx();
-    if(S.month!==x.cm||S.year!==x.cy||(!S.fijos.length&&!S.budsheet.length))return'';
-    const mg=margenActual();
-    if(!mg.ing&&mg.margen<0)return'';  // todavía no anotó lo que cobra: el margen no dice nada
-    const pend=mg.nPend?` · ${mg.nPend===1?'falta 1 pago':'faltan '+mg.nPend+' pagos'}`:'';
-    return `<div class="saldo-row link" onclick="setTab(3)"><div class="saldo-row-l"><div class="saldo-ico n">◔</div><span>Te queda libre<span class="saldo-pend">${pend}</span></span></div><div class="saldo-val ${mg.margen>=0?'g':'r'}${S.hideBal?' amt-hidden':''}">${mg.margen>=0?'+':'−'}${fU(Math.abs(mg.margen))} ›</div></div>`;
+  const sinIng=mes&&!ing;
+  // Mirando el mes en curso, arriba va lo que queda libre (es lo que se contesta "¿puedo gastar esto?"). En otros meses, el saldo.
+  const libre=mg&&!sinIng?mg.margen:null,num=sinIng?egr:libre===null?bal:libre,dia=libre===null?0:librePorDia(libre,x.day,x.dim);
+  const HID=S.hideBal?' amt-hidden':'';
+  const sub=libre===null?'':libre<0?'Es lo que falta para cubrir el mes.':!dia?'':x.day===x.dim?'Hoy es el último día del mes.':`Son <b class="${HID.trim()}">${fU(dia)}</b> por día hasta el ${x.dim}.`;
+  // Lo que ya tiene destino: fijos sin pagar y lo que falta usar de los topes. Con esto la cuenta de arriba cierra.
+  const sepRow=(()=>{
+    if(libre===null||!(mg.nPend||mg.reservado>0))return'';
+    const sep=mg.falta+mg.reservado,pend=mg.nPend?` · ${mg.nPend===1?'1 pago':mg.nPend+' pagos'}`:'';
+    return `<div class="saldo-row link" role="button" tabindex="0" onclick="setTab(3)" onkeydown="if(event.key==='Enter'){this.click()}"><div class="saldo-row-l"><div class="saldo-ico n">◔</div><span>${!mg.reservado?'Falta pagar':mg.nPend?'Falta pagar y topes':'Guardado para tus topes'}<span class="saldo-pend">${pend}</span></span></div><div class="saldo-val${sep?HID:''}">${sep?fU(sep):'Poné el monto'} ›</div></div>`;
   })();
   let h=`<div class="home-card">
     <div class="saldo-top">
       <button class="saldo-eye" onclick="toggleBal()" title="${S.hideBal?'Mostrar montos':'Ocultar montos'}" aria-label="${S.hideBal?'Mostrar montos':'Ocultar montos'}">${S.hideBal?'👁️':'🙈'}</button>
-      <div class="saldo-lbl">${sinIng?'Gastaste este mes':'Saldo total del mes'}</div>
-      <div class="saldo-num ${sinIng?'zer':bal>0?'pos':bal<0?'neg':'zer'}${S.hideBal?' amt-hidden':''}" onclick="toggleBal()">${fU(sinIng?egr:bal)}</div>
+      <div class="saldo-lbl">${sinIng?'Gastaste este mes':libre===null?'Saldo total del mes':'Te queda libre este mes'}</div>
+      <div class="saldo-num ${sinIng?'zer':num>0?'pos':num<0?'neg':'zer'}${HID}" onclick="toggleBal()">${fU(num)}</div>
+      ${sub?`<div class="saldo-sub">${sub}</div>`:''}
     </div>
     <div class="saldo-breakdown">
       ${sinIng?`<div class="saldo-row link" onclick="openAddTipo('INGRESO')"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>¿Cuánto te queda? Anotá lo que cobrás</div><div class="saldo-val g">›</div></div>`
       :`<div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico g">↑</div>Ingresos</div><div class="saldo-val g${S.hideBal?' amt-hidden':''}" onclick="toggleBal()">${fU(ing)}</div></div>`}
       <div class="saldo-row"><div class="saldo-row-l"><div class="saldo-ico r">↓</div>Gastos</div><div class="saldo-val r${S.hideBal?' amt-hidden':''}" onclick="toggleBal()">${fU(egr)}</div></div>
-      ${mgRow}
+      ${sepRow}
     </div>
     <div class="action-btns">
       <button class="act-btn egr" onclick="openAddTipo('EGRESO')">▼ Gasto</button>
@@ -399,9 +431,12 @@ function renderTab0(){
   const movs=[...S.movs].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
   if(!movs.length){
     const x=mesActualCtx(),esteMes=S.month===x.cm&&S.year===x.cy,nada=esteMes&&!hayMovs();
+    if(esteMes&&!nada)h+=rachaHTML();
     h+=nada?`<div class="first-step"><div class="fs-ttl">Cargá tu primer gasto</div><div class="fs-sub">El café, el súper, el taxi: con cada gasto ves en qué se te va la plata.</div><button type="button" class="fs-btn" onclick="openAddTipo('EGRESO')">▼ Cargar un gasto</button>${S.fijos.some(f=>!f.monto)?`<button type="button" class="fs-link" onclick="abrirMas('recs')">Completar los montos de tus gastos fijos ›</button>`:''}</div>`
       :`<div class="empty"><div class="empty-ico">📋</div><div class="empty-ttl">Sin movimientos en ${MESES[S.month-1].toLowerCase()}</div><div class="empty-sub">Usá los botones de arriba para registrar.</div></div>`;
     document.getElementById('tc').innerHTML=h;return;}
+  if(mes&&verAnalisis())h+=`<button type="button" class="home-tip" onclick="setTab(1)"><span class="home-tip-c" aria-hidden="true">${CHANCHI}</span><span><b>Ya podés ver en qué se te va la plata</b><span>Con ${UMBRAL_AN} gastos se arma tu análisis. Miralo.</span></span><span class="mov-chev" aria-hidden="true">›</span></button>`;
+  else if(mes)h+=rachaHTML();
   const groups={};movs.forEach(m=>{if(!groups[m.fecha])groups[m.fecha]=[];groups[m.fecha].push(m)});
   Object.keys(groups).sort((a,b)=>b.localeCompare(a)).forEach(date=>{
     const{day,wd,mo}=fmtDateHdr(date);
@@ -431,6 +466,8 @@ function setMetF(m){
 }
 // Métodos de pago: salen del perfil. Si un movimiento viejo tiene uno que ya no está, se sigue mostrando.
 function metDef(){return (P&&P.metodos[0]||{k:''}).k}
+// Al anotar viene marcada la última forma de pago que usó.
+function metUlt(){let k='';try{k=localStorage.getItem('fin_met')||''}catch(e){} return P&&P.metodos.some(m=>m.k===k)?k:metDef()}
 function metList(cur){const l=(P?P.metodos:[]).slice();if(cur&&!l.some(m=>m.k===cur))l.push({k:cur,i:'•'});return l}
 function metChipsHTML(sel,fn){return metList(sel).map(m=>`<button type="button" class="chip${m.k===sel?' s':''}" aria-pressed="${m.k===sel}" onclick="${fn}('${ja(m.k)}')">${m.i} ${esc(m.k)}</button>`).join('')}
 function setMet(m){S.met=m;const el=document.getElementById('met-chips');if(el)el.innerHTML=metChipsHTML(m,'setMet');renderCuotas();}
@@ -973,7 +1010,7 @@ function payFijo(id){
   const x=S._mg&&S._mg.items.find(i=>i.f.id===id);if(!x)return;
   openAdd();S.cat=x.f.categoria;renderCatGrid();
   S.npStr=String(Math.round(x.est));renderAmtNum();setMet(x.f.metodo||metDef());
-  document.getElementById('f-motivo').value=x.f.nombre;
+  document.getElementById('f-motivo').value=x.f.nombre;movDetalle(true);
 }
 function renderTab3(){
   const now=new Date(),cy=now.getFullYear(),cm=now.getMonth()+1;
@@ -1507,6 +1544,7 @@ function setTab(t){
   document.getElementById('mlbl').style.visibility=t===2?'hidden':'visible';
   renderML();
   if(t===3){apiBudgets();apiFijos();}
+  if(t===1&&TOUR_I<0&&gastosAnotados()>=UMBRAL_AN)try{localStorage.setItem('fin_vio_an','1')}catch(e){}
   if(t===2){apiInvs();apiCots();}
   renderContent();
 }
@@ -1515,11 +1553,23 @@ function setTab(t){
 function openAddTipo(tipo){openAdd();setTipo(tipo);}
 function openAdd(){
   S.editId=null;S.editOM=null;S.editOY=null;S.npStr='';S.cuotas=1;S.cuotaOtra=false;renderAmtNum();
-  setTipo('EGRESO');S.fmod='h';renderFechaChips();setMet(metDef());
+  setTipo('EGRESO');S.fmod='h';renderFechaChips();setMet(metUlt());
   document.getElementById('f-motivo').value='';document.getElementById('f-nota').value='';
   document.getElementById('del-btn').style.display='none';
-  document.getElementById('form-ttl').textContent='Nuevo movimiento';
+  document.getElementById('form-ttl').textContent='Nuevo movimiento';document.getElementById('mov-ok').textContent='Guardar';
+  movDetalle(false);document.getElementById('mov-body').scrollTop=0;
   document.getElementById('ov-form').classList.add('open');
+}
+// Fecha, detalle y nota: atrás de un toque al anotar; abiertos al editar.
+function movDetalle(v){
+  const d=document.getElementById('mov-det'),b=document.getElementById('mov-mas'),abre=v===undefined?d.hidden:v;
+  d.hidden=!abre;b.setAttribute('aria-expanded',abre);b.classList.toggle('on',abre);movMasTxt();
+  if(v===undefined&&abre)d.scrollIntoView({block:'start',behavior:'smooth'});
+}
+function movMasTxt(){
+  const el=document.getElementById('mov-mas-t');if(!el)return;
+  const f=S.fmod==='h'?'Hoy':S.fmod==='a'?'Ayer':S.fcust?new Date(S.fcust+'T12:00').toLocaleDateString(CUR.loc,{day:'numeric',month:'short'}):'Hoy';
+  el.textContent='📅 '+f;
 }
 function openEdit(id){
   const m=S.movs.find(x=>x.id===id);if(!m)return;
@@ -1529,18 +1579,28 @@ function openEdit(id){
   renderFechaChips();setMet(m.metodo||metDef());
   document.getElementById('f-motivo').value=m.motivo||'';document.getElementById('f-nota').value=m.nota||'';
   document.getElementById('del-btn').style.display='block';
-  document.getElementById('form-ttl').textContent='Editar movimiento';
+  document.getElementById('form-ttl').textContent='Editar movimiento';document.getElementById('mov-ok').textContent='Guardar cambios';
+  movDetalle(true);document.getElementById('mov-body').scrollTop=0;
   document.getElementById('ov-form').classList.add('open');
 }
 function closeOv(e,id){if(e&&e.target.id!==id)return;document.getElementById(id).classList.remove('open')}
 function setTipo(t){
   S.tipo=t;document.getElementById('tb-e').className='type-btn'+(t==='EGRESO'?' ae':'');document.getElementById('tb-i').className='type-btn'+(t==='INGRESO'?' ai':'');
-  if(!S.editId)S.cat=(t==='INGRESO'?CAT_I:CAT_E)[0].k;renderCatGrid();renderCuotas();
+  // En un gasto la categoría se elige: si viniera una marcada, quien no la mira guarda todo ahí y el análisis miente.
+  const cats=t==='INGRESO'?CAT_I:CAT_E;S.catTodas=false;S.catUso=usoCats(t);
+  if(!S.editId||!cats.some(c=>c.k===S.cat))S.cat=t==='INGRESO'||cats.length===1?cats[0].k:'';
+  renderCatGrid();renderCuotas();
 }
+// Cuántas veces se usó cada categoría este mes y el anterior.
+function usoCats(t){const x=mesActualCtx(),n={};[...dataFor(x.cm,x.cy),...(lc(x.pm,x.py)||[])].forEach(m=>{if(m.tipo===t)n[m.categoria]=(n[m.categoria]||0)+1});return n}
 function renderCatGrid(){
   const cats=S.tipo==='INGRESO'?CAT_I:CAT_E;const sc=S.tipo==='INGRESO'?'si':'se';
-  document.getElementById('catgrid').innerHTML=cats.map(c=>`<button type="button" class="ccell${S.cat===c.k?' '+sc:''}" aria-pressed="${S.cat===c.k}" onclick="setCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k).replace(/\//g,'/<wbr>')}</span></button>`).join('');
+  const max=window.innerHeight>=720?12:8,ver=S.catTodas?cats:catsVista(cats,max,S.catUso,S.cat);  // dos filas, o tres en un celular alto
+  const g=document.getElementById('catgrid');g.classList.remove('falta');
+  g.innerHTML=ver.map(c=>`<button type="button" class="ccell${S.cat===c.k?' '+sc:''}" aria-pressed="${S.cat===c.k}" onclick="setCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k).replace(/\//g,'/<wbr>')}</span></button>`).join('')+
+    (ver.length<cats.length?`<button type="button" class="ccell" onclick="verCats()" aria-label="Ver las otras ${cats.length-ver.length} categorías"><span class="cico" aria-hidden="true">⋯</span><span class="cname">Más</span></button>`:'');
 }
+function verCats(){S.catTodas=true;renderCatGrid()}
 function setCat(k){S.cat=k;renderCatGrid()}
 function setFecha(m){
   S.fmod=m;
@@ -1563,6 +1623,7 @@ function renderFechaChips(){
     if(inp)inp.style.display='none';
     if(oTxt)oTxt.textContent='📅 Elegir';
   }
+  movMasTxt();
 }
 function npP(v){if(v==='.'&&S.npStr.includes('.'))return;if(S.npStr==='0'&&v!=='.')S.npStr=v;else S.npStr+=v;if(S.npStr.length>10)S.npStr=S.npStr.slice(0,10);renderAmtNum();}
 function npDel(){S.npStr=S.npStr.slice(0,-1);renderAmtNum()}
@@ -1571,10 +1632,11 @@ function renderAmtNum(){cuotaHint();const s=S.npStr||'';if(!s){document.getEleme
 function saveForm(){
   const amt=parseFloat(S.npStr)||0;
   if(!amt||amt<=0){toast('Ingresá un monto');return}
-  if(!S.cat){toast('Elegí una categoría');return}
+  if(!S.cat){toast('Elegí en qué gastaste');document.getElementById('mov-body').scrollTop=0;document.getElementById('catgrid').classList.add('falta');return}
   const fecha=getF();
   const m={id:S.editId||(Date.now()+Math.random().toString(36).slice(2,5)),fecha,tipo:S.tipo,categoria:S.cat,motivo:document.getElementById('f-motivo').value.trim()||S.cat,monto:amt,moneda:CUR.code,metodo:S.met,nota:document.getElementById('f-nota').value.trim()};
   const nCuotas=cuotasVisibles()?(S.cuotas||1):1;
+  if(!S.editId&&S.tipo==='EGRESO')try{localStorage.setItem('fin_met',S.met)}catch(e){}
   closeOv(null,'ov-form');
   if(!S.editId&&nCuotas>1){guardarCuotas(m,nCuotas);return;}
   if(S.editId){
@@ -1583,9 +1645,15 @@ function saveForm(){
     apiUpd(m);toast('Actualizado ✓');
   } else {
     const{m:nm,y:ny}=mFrom(fecha);
-    if(nm===S.month&&ny===S.year){apiAdd(m);toast('Guardado ✓');}
+    if(nm===S.month&&ny===S.year){apiAdd(m);toast(guardadoTxt());}
     else{const oc=lc(nm,ny);if(oc){oc.push(m);sc(oc,nm,ny);}af({action:'add',...m,month:nm,year:ny});renderContent();toast('Guardado en '+MESES[nm-1]+' ✓');}
   }
+}
+
+// Al guardar, lo que cambió: cuánto le queda libre. Con los montos ocultos o sin ingresos, solo que se guardó.
+function guardadoTxt(){
+  const mg=esMesActual()&&!S.hideBal?margenActual():null;
+  return mg&&mg.ing&&mg.margen>0?'✓ Te quedan '+fU(mg.margen)+' libres':'Guardado ✓';
 }
 
 // Botoncito "?" al lado de lo que confunde: una explicación corta en el mismo cartel de siempre, con un solo botón.
@@ -1632,6 +1700,15 @@ function toast(msg){const el=document.getElementById('toast');el.textContent=msg
 // ── SESIÓN ────────────────────────────────────────────────────────
 // El onboarding corre una sola vez; después abre directo. Con Supabase se entra con email y contraseña
 // (una vez por dispositivo) y la sesión queda guardada.
+// chanchi.pages.dev/#gasto abre directo la ficha de anotar (también desde el ícono, dejándolo apretado en Android).
+let GASTO_LINK=false;
+function gastoLeer(){if(location.hash!=='#gasto')return false;try{history.replaceState(null,'',location.pathname+location.search)}catch(e){} return GASTO_LINK=true}
+gastoLeer();
+window.addEventListener('hashchange',()=>{if(gastoLeer()&&P&&P.onboarded&&!document.getElementById('app').hidden&&document.getElementById('ob').hidden)gastoLink()});
+function gastoLink(){
+  if(!GASTO_LINK||tourPendiente())return false;
+  GASTO_LINK=false;setTab(0);openAddTipo('EGRESO');return true;
+}
 function entrarApp(){
   document.getElementById('app').hidden=false;
   S.hideBal=!!P.hideBal;
@@ -1640,6 +1717,7 @@ function entrarApp(){
   renderML();setTab(S.tab||0);
   loadMovs();fetchRate();apiBudgets();apiFijos();apiInvs();apiCots();
   nubeIniciar();DB.sincronizar();contactoEnCuenta();
+  if(gastoLink())return;
   if(planLink())return;  // viene a ver o cancelar su plan: nada se le pone adelante
   // Recorrido de Chanchi que quedó sin terminar (por ejemplo, si recargó a mitad), o pedido con ?tour=1
   if(typeof tourPendiente==='function'&&tourPendiente()){S.tab=0;setTab(0);setTimeout(tourEmpezar,450);}
@@ -1700,7 +1778,7 @@ async function inicio(){
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
       document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
-      closeConf();
+      closeConf();motivosCerrar();
     }
   });
   P=leerPerfil();

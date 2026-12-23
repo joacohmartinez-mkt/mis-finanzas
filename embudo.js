@@ -2,7 +2,7 @@
 //
 // Se manda solo un número al azar de este celular, el nombre del paso y (la pone la base) la hora. Nada de email,
 // usuario ni montos, y sin el token de la sesión: la base no sabe de quién es.
-// Lo recibe anotar_paso (supabase/migrations/…_embudo.sql) y se mira en Supabase → Table Editor → embudo.
+// Lo recibe anotar_paso (supabase/migrations/…_embudo.sql) y se mira en Supabase → Table Editor → embudo, uso y motivos.
 //
 // Nunca frena la app ni tira error. Si un paso no llegó, no queda marcado y se manda la próxima vez que se pase por ahí.
 // En MODO PRUEBA (sin proyecto en config.js) no manda ni guarda nada.
@@ -10,13 +10,15 @@ const Embudo=(function(){
   const CLAVE='fin_embudo';  // {id, t0: primera vez, v: pasos que ya llegaron}. "Borrar todo" lo borra: pasa a ser otro celular
   const DIA=864e5;
   // Los mismos que acepta la base. Cualquier otra pantalla ('listo', 'cargando'…) no se cuenta.
-  const PASOS=['abrio','empezo','objetivo','nombre','ing','gastos','metodos','fijos','meta','extras',
+  const PASOS=['abrio','empezo','objetivo','nombre','ing','gastos','metodos','fijos','meta',
     'gasto1','origen','contacto','cuenta','plan','tiempo','planes','pago','activo','volvio_7','entro'];
   let cfg={url:'',anon:''};
   let store=null;try{store=localStorage}catch(e){}
   let red=typeof fetch!=='undefined'?(...a)=>fetch(...a):null;
   let reloj=()=>Date.now();
   let azar=typeof crypto!=='undefined'?crypto:null;
+  // Además del embudo: si la usa (con plan) y, si lo cuenta, por qué se va. Se miran en las vistas uso y motivos.
+  const OTROS=['gastos_3','volvio_1','sale_caro','sale_debito','sale_tarjeta','sale_mirando','baja_caro','baja_uso','baja_falta','baja_otro'];
   const enviando=new Set();  // en camino: tocar dos veces no lo manda dos veces
 
   function configurar(c){cfg={url:String(c&&c.url||'').trim().replace(/\/+$/,''),anon:String(c&&c.anon||'').trim()};}
@@ -41,22 +43,26 @@ const Embudo=(function(){
         headers:{apikey:cfg.anon,'Content-Type':'application/json'},body:JSON.stringify({p_aparato:id,p_paso:n})});
       // Se vuelve a leer: mientras viajaba pudo llegar otro paso, o borrarse todo.
       const e=r.ok&&leer();
-      if(e&&e.id===id&&!e.v.includes(n)){e.v.push(n);guardar(e);}
+      if(e&&e.id===id&&!e.v.includes(n)){e.v.push(n);if(n==='activo')e.a=reloj();guardar(e);}
     }catch(x){}
     enviando.delete(n);
   }
   function paso(n){
     try{
-      if(!real()||!PASOS.includes(n)||enviando.has(n))return;
+      if(!real()||!(PASOS.includes(n)||OTROS.includes(n))||enviando.has(n))return;
       let e=leer();
       if(!e){e={id:uuid(),t0:reloj(),v:[]};if(!guardar(e))return;}
       if(!e.v.includes(n))mandar(e.id,n);
     }catch(x){}
   }
-  // Al abrir la app: ¿volvió una semana después (o más) de la primera vez, ya con plan?
-  function volvio(){const e=leer();if(e&&e.v.includes('activo')&&reloj()-e.t0>=7*DIA)paso('volvio_7');}
+  // Al abrir la app, ya con plan: ¿volvió otro día? ¿Y una semana después (o más) de la primera vez?
+  function volvio(){
+    const e=leer(),hoy=reloj();if(!e||!e.v.includes('activo'))return;
+    if(new Date(hoy).toDateString()!==new Date(e.a||e.t0).toDateString())paso('volvio_1');
+    if(hoy-e.t0>=7*DIA)paso('volvio_7');
+  }
 
-  return{configurar,paso,volvio,PASOS,
+  return{configurar,paso,volvio,PASOS,OTROS,
     _deps:d=>{if(d.store)store=d.store;if(d.red)red=d.red;if(d.reloj)reloj=d.reloj;if('azar' in d)azar=d.azar;}};  // para los tests
 })();
 if(typeof window!=='undefined')Embudo.configurar(window.FIN_SUPABASE);  // config.js ya lo dejó vacío si es modo prueba

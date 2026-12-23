@@ -183,8 +183,8 @@ function pwResumen(){
   if(cats.length)it.push({i:cats.slice(0,2).map(c=>c.i).join(''),t:cats.length+(cats.length===1?' categoría ':' categorías ')+(OB&&OB.salto!=null?(cats.length===1?'lista':'listas')+' para usar':'a tu medida'),s:'Anotás cada gasto en dos toques.'});
   if(nF)it.push({i:'📌',t:nF+(nF===1?' gasto fijo':' gastos fijos'),s:'Sabés de entrada cuánto se te va cada mes.'});
   if(meta)it.push({i:'🎯',t:'Meta: ahorrar '+meta+' por mes',s:'Ves cada mes cuánto te falta.'});
-  if(gasto)it.push({i:'✅',t:OB?'Tu primer gasto, listo para guardar':'Tu primer gasto ya está anotado',s:''});
-  else if(inv)it.push({i:'📈',t:'Tus inversiones',s:'En dólares o en pesos, en el mismo lugar.'});
+  if(inv)it.push({i:'📈',t:'Tus inversiones',s:'En dólares o en pesos, en el mismo lugar.'});
+  else if(gasto)it.push({i:'✅',t:OB?'Tu primer gasto, listo para guardar':'Tu primer gasto ya está anotado',s:''});
   it.push({i:'📊',t:'En qué se te fue la plata',s:'Cada mes ves cuánto gastaste y cuánto te queda libre.'});
   return{nombre,items:it};
 }
@@ -232,8 +232,8 @@ function pwPantalla(){
 // Lo que cambia según el plan elegido: qué se paga, cuándo, con qué, y el email de Mercado Pago (solo hace falta en la suscripción).
 function pwDetalle(){
   const pr=Plan.precios(),con=pwConPrueba(),desde=pwDesde(),lista=x=>'<ul class="pw-checks">'+x.filter(Boolean).map(t=>'<li>'+t+'</li>').join('')+'</ul>';
-  const legal=`<p class="pw-nota">Al seguir aceptás los ${legalLink('terminos')}. Si te arrepentís, tenés 10 días y te devolvemos lo que pagaste.</p>`;
-  if(PW.plan==='anual')return lista([desde&&'Tu año empieza el '+esc(pwFecha(desde))+', cuando terminan tus días','Te sale '+pwPlata(Plan.anualPorMes(pr))+' por mes','Pagás una sola vez, también con débito','No se renueva solo'])+
+  const legal=`<p class="pw-nota">Al seguir aceptás los ${legalLink('terminos')}.${PW.plan==='anual'?'':' Si te arrepentís, tenés 10 días y te devolvemos lo que pagaste.'}</p>`;
+  if(PW.plan==='anual')return lista([desde&&'Tu año empieza el '+esc(pwFecha(desde))+', cuando terminan tus días','Te sale '+pwPlata(Plan.anualPorMes(pr))+' por mes','Pagás una sola vez, también con débito','10 días para arrepentirte: te devolvemos lo que pagaste','No se renueva solo'])+
     '<p class="pw-nota">Pagás con Mercado Pago: tarjeta de débito o crédito, Abitab, Redpagos o saldo de tu cuenta.</p>'+legal;
   return lista([(con||desde)&&'No te cobramos nada hoy',(con||desde)&&'Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro)),'Cancelás cuando quieras, desde Más'])+
     '<p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta. El plan se renueva solo hasta que canceles.</p>'+legal+
@@ -338,7 +338,36 @@ window.addEventListener('pageshow',ev=>{if(ev.persisted&&PW&&PW.p!=='cargando'){
 function pwVolvioAlIcono(){if(document.visibilityState==='visible'&&Instalar.instalada()&&PW&&PW.p==='planes'&&PW.enviando&&Plan.pagoPendiente()){PW.enviando=false;puertaPlan(PW.luego,PW.o);}}
 document.addEventListener('visibilitychange',pwVolvioAlIcono);
 window.addEventListener('focus',pwVolvioAlIcono);
-async function pwSalir(){
+function pwSalir(){
+  if(!PW)return;
+  // Vio los precios y se va: se le pregunta una sola vez, en un toque.
+  let ya=false;try{ya=!!localStorage.getItem('fin_motivo')}catch(e){}
+  if(PW.p!=='planes'||PW.enviando||ya){pwSalirYa();return;}
+  motivosAbrir('sale','Antes de irte, ¿qué te frenó?','Es un toque y nos ayuda a mejorar.','Salir sin responder',k=>{
+    try{localStorage.setItem('fin_motivo','1')}catch(e){}
+    if(k!=='sale_debito'||PW.plan==='anual'){pwSalirYa();return;}
+    const pr=Plan.precios();
+    motivosPintar('Con débito podés pagar el anual','Son '+pwPlata(pr.anual)+' una sola vez: te sale '+pwPlata(Plan.anualPorMes(pr))+' por mes. Si te arrepentís, tenés 10 días y te devolvemos lo que pagaste.',
+      [['anual','Ver el plan anual']],'Salir',x=>{if(x)pwElegir('anual');else pwSalirYa();});
+  });
+}
+// ── Por qué se va (de los precios o al cancelar) ── Va como un paso más del embudo: sin nombre ni cuenta.
+const MOTIVOS={
+  sale:[['sale_caro','Es caro para mí'],['sale_debito','Solo tengo débito'],['sale_tarjeta','No quiero poner mi tarjeta'],['sale_mirando','Solo estaba mirando']],
+  baja:[['baja_caro','Es caro para mí'],['baja_uso','No la usé mucho'],['baja_falta','Le falta algo que necesito'],['baja_otro','Otro motivo']],
+};
+let MOTIVO_FN=null;
+function motivosAbrir(tipo,t,sub,no,fn){motivosPintar(t,sub,MOTIVOS[tipo],no,k=>{if(k)Embudo.paso(k);fn(k);});}
+function motivosPintar(t,sub,ops,no,fn){
+  MOTIVO_FN=fn;
+  document.getElementById('mo-ttl').textContent=t;document.getElementById('mo-sub').textContent=sub;
+  document.getElementById('mo-ops').innerHTML=ops.map(o=>`<button type="button" class="mo-op${ops.length===1?' pri':''}" onclick="motivoElegir('${o[0]}')">${esc(o[1])}</button>`).join('')+`<button type="button" class="mo-no" onclick="motivoElegir('')">${esc(no)}</button>`;
+  document.getElementById('motivos').classList.add('open');
+  setTimeout(()=>document.getElementById('mo-ttl').focus(),60);  // al título: marcar la primera respuesta la haría ganar
+}
+function motivosCerrar(){MOTIVO_FN=null;document.getElementById('motivos').classList.remove('open');}  // tocó afuera: se queda donde estaba
+function motivoElegir(k){const fn=MOTIVO_FN;MOTIVO_FN=null;document.getElementById('motivos').classList.remove('open');if(fn)fn(k);}
+async function pwSalirYa(){
   if(!PW)return;
   const app=!!(P&&P.onboarded);let enCuenta=false;
   // Lo que respondió ya está en su cuenta: se saca de este celular, así no lo ve quien lo use después.
@@ -427,7 +456,10 @@ function planCancelar(){
     if(r.sesion){pwSinSesion();return;}
     if(!r.ok){toast(r.msg);return;}
     const e=await Plan.estado();if(e.nivel)PLAN_EST=Object.assign({},e,{lectura:e.nivel!=='completo'});
-    toast('Listo: cancelaste tu plan');planAviso();renderTabMas();
+    planAviso();renderTabMas();
+    motivosAbrir('baja','Listo, cancelaste tu plan',(hasta?'Tenés todo hasta el '+hasta+'. ':'')+'¿Nos contás por qué? Es un toque y nos ayuda a mejorar.','Prefiero no decir',k=>{
+      if(k)toast(k==='baja_caro'&&!(f&&f.pago_unico)?'Gracias. Si volvés, el anual te sale '+pwPlata(Plan.anualPorMes(Plan.precios()))+' por mes':'Gracias por contarnos');
+    });
   },'Seguir con mi plan');
 }
 

@@ -22,9 +22,9 @@
 
 // La primera vez tiene el gasto de prueba, "cómo nos conociste" y el registro. Al rehacerla, no.
 // La bienvenida es la pantalla de "Empezar" / "Ya tengo cuenta" (acceso.js): no se repite acá.
-const OB_NUEVO=['objetivo','nombre','ing','gastos','metodos','fijos','meta','extras','gasto1','origen','contacto','listo'];
+const OB_NUEVO=['objetivo','nombre','ing','gastos','metodos','fijos','meta','gasto1','origen','contacto','listo'];
 // Al rehacerla no se pide el registro de nuevo: email y celular se cambian desde Más → Perfil y ajustes.
-const OB_REHACER=['objetivo','nombre','ing','gastos','metodos','fijos','meta','extras','listo'];
+const OB_REHACER=['objetivo','nombre','ing','gastos','metodos','fijos','meta','listo'];
 // Preguntas de una sola respuesta: avanzan solas al tocar.
 const OB_AUTO=new Set(['origen']);
 // Lo que dice el permiso de promos. Se guarda tal cual junto con el sí o el no y la fecha.
@@ -40,10 +40,11 @@ function abrirOnboarding(opt){
     // Borradores de antes de este cambio: la bienvenida era un paso y el objetivo era uno solo.
     if(OB.pasos[0]==='hola'){OB.pasos=OB.pasos.slice(1);OB.i=Math.max(0,OB.i-1);}
     if(!(OB.objetivos instanceof Set))OB.objetivos=new Set(OB.objetivo?[OB.objetivo]:[]);
+    OB.objetivos.forEach(id=>{if(!objetivoDe(id))OB.objetivos.delete(id)});
     if(OB.cuotas===undefined)OB.cuotas=true;
     // Borradores de cuando se entraba con código: ese paso ya no existe.
-    // Y de cuando preguntaba el país y el tipo de ingreso.
-    ['codigo','pais','ingtipo'].forEach(x=>{const k=OB.pasos.indexOf(x);if(k<0)return;OB.pasos.splice(k,1);if(OB.i>k)OB.i--;});
+    // Y de cuando preguntaba el país, el tipo de ingreso y "dos cosas más".
+    ['codigo','pais','ingtipo','extras'].forEach(x=>{const k=OB.pasos.indexOf(x);if(k<0)return;OB.pasos.splice(k,1);if(OB.i>k)OB.i--;});
     if(!(OB.ingM instanceof Map))OB.ingM=new Map();
     if(OB.goalCur!=='USD')OB.goalCur='';
     OB.clave='';OB.verClave=false;OB.enviando=false;  // la contraseña nunca se guarda en el borrador
@@ -88,6 +89,8 @@ function abrirOnboarding(opt){
     clave:'',verClave:false,enviando:false,  // la contraseña sólo vive en memoria
     visto:new Set(),otra:null,
   };
+  OB.objetivos.forEach(id=>{if(!objetivoDe(id))OB.objetivos.delete(id)});  // de listas anteriores
+  if(OB.inv)OB.objetivos.add('inv');else OB.objetivos.delete('inv');  // al rehacerla: si ya sigue sus inversiones, viene marcado
   OB.goalOtro=!!OB.goal&&!obMetas().includes(Number(OB.goal));
   const el=document.getElementById('ob');
   el.hidden=false;document.getElementById('app').hidden=true;
@@ -173,6 +176,7 @@ function obPlata(n,cur){
 function obObjetivo(id){
   const on=!OB.objetivos.has(id);
   if(on)OB.objetivos.add(id);else OB.objetivos.delete(id);
+  if(id==='inv')OB.inv=on;
   if(id==='deudas'){
     if(on&&!OB.gastos.has('Tarjeta/Deudas')){OB.gastos.add('Tarjeta/Deudas');OB.deudasAuto=true;if(OB.gVis)OB.gVis.add('Tarjeta/Deudas');}
     else if(!on&&OB.deudasAuto){OB.gastos.delete('Tarjeta/Deudas');OB.deudasAuto=false;}
@@ -335,14 +339,13 @@ function obGuia(p){
   const nom=OB.nombre.trim(),objs=OB.objetivos,obj=[...objs][0];
   switch(p){
   case 'objetivo':return{d:OB.rehacer?'':'Hola, soy Chanchi. Te armo la app en un par de minutos.',q:'¿Qué querés lograr con tu plata?',s:'Marcá todas las que quieras.'};
-  case 'nombre':return{d:objs.size>1?'Buenísimo, vamos con todo eso.':{donde:'Vamos a encontrar en qué se te va.',finmes:'Vamos a que llegues a fin de mes más tranqui.',ahorro:'Ahorrar, buenísimo. Vamos a que te quede algo cada mes.',deudas:'Salir de deudas se puede. Vamos de a poco.',orden:'Ordenarse es el primer paso. Arranquemos.'}[obj],q:'¿Cómo te llamás?',s:'Así se va a llamar tu app.'};
+  case 'nombre':return{d:objs.size>1?'Buenísimo, vamos con todo eso.':{donde:'Vamos a encontrar en qué se te va.',finmes:'Vamos a que llegues a fin de mes más tranqui.',ahorro:'Ahorrar, buenísimo. Vamos a que te quede algo cada mes.',deudas:'Salir de deudas se puede. Vamos de a poco.',inv:'Tus inversiones y tus gastos, en el mismo lugar.'}[obj],q:'¿Cómo te llamás?',s:'Así se va a llamar tu app.'};
   case 'ing':return OB.rehacer?{q:'¿De dónde te entra la plata?',s:'Las que marques te quedan a un toque cuando anotes un ingreso.'}
     :{d:nom?'Un gusto, '+nom+'.':'',q:'¿Cuánto te entra este mes?',s:'Así desde hoy te digo cuánto te queda libre. Si preferís, lo anotás después.'};
   case 'gastos':return{d:objs.has('donde')?'Esta es la clave para ver en qué se te va.':'',q:'¿En qué se te va la plata?',s:'Ya marqué lo más común. Así anotás cada gasto en dos toques.'};
   case 'metodos':return{q:'¿Cómo pagás?',s:OB.met.size===1?'Con uno solo, la app ni te lo va a preguntar.':'Así ves cuánto se fue por cada uno.'};
   case 'fijos':return{d:objs.has('finmes')?'Esto es lo que más ayuda a llegar a fin de mes.':OB.rehacer?'':'¡Vas por la mitad! Ya casi está.',q:'¿Qué pagás todos los meses?',s:'Te aviso qué falta pagar y, si ponés el monto, cuánto te queda libre.'};
   case 'meta':return{d:objs.has('ahorro')?'Tu objetivo es ahorrar: pongámosle un número.':objs.has('deudas')?'Si ahora toca pagar deudas, la podés dejar para después.':'',q:'¿Cuánto querés ahorrar por mes?',s:'Mejor una meta chica que se cumpla. La cambiás cuando quieras.'};
-  case 'extras':return{q:'Dos cosas más',s:'Las cambiás cuando quieras desde Más.'};
   case 'gasto1':return{d:'Tu app ya está casi lista.',q:'Probemos: ¿cuánto fue tu último gasto?',s:'Aunque sea un café. Así ves cómo funciona.'};
   case 'origen':return{d:OB.gastoOk?'¡Primer gasto anotado! Así de fácil.':'',q:'¿Cómo nos conociste?',s:'Nos ayuda a seguir mejorando la app para vos.'};
   case 'contacto':return Cuenta.sesion()
@@ -417,10 +420,6 @@ function obPantalla(){
       ${OB.goalOtro?`<label class="ob-goal-in" for="ob-goal"><span class="ob-goal-cur">${cur==='USD'?'US$':PAIS.sym}</span><input id="ob-goal" type="text" inputmode="numeric" placeholder="0" value="${esc(OB.goal)}" aria-label="Cuánto por mes" oninput="obGoalInput(this.value);this.value=OB.goal" enterkeyhint="done" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label>`:''}
       ${g>0||OB.goalOtro?`<button type="button" class="ob-link" onclick="obMetaNo()">Todavía no sé</button>`:''}`;
   }
-  case 'extras':return obGuiaHTML(p)+`<div class="ob-extras-list">
-        <label class="ob-sw" for="ob-inv"><span class="ob-sw-i" aria-hidden="true">📈</span><span class="ob-sw-txt"><span class="ob-sw-t">Seguir mis inversiones</span><span class="ob-sw-s">Acciones, plazos fijos, fondos, cripto.</span></span><input type="checkbox" role="switch" class="sw" id="ob-inv"${OB.inv?' checked':''} onchange="OB.inv=this.checked"></label>
-        <label class="ob-sw" for="ob-hide"><span class="ob-sw-i" aria-hidden="true">🙈</span><span class="ob-sw-txt"><span class="ob-sw-t">Abrir con los montos ocultos</span><span class="ob-sw-s">Para mirarla en público tranquilo.</span></span><input type="checkbox" role="switch" class="sw" id="ob-hide"${OB.hideBal?' checked':''} onchange="OB.hideBal=this.checked"></label>
-      </div>`;
   case 'gasto1':{
     const cats=obCatsElegidas();
     if(!OB.gasto.cat||!cats.some(c=>c.k===OB.gasto.cat))OB.gasto.cat=cats.length?cats[0].k:'';
@@ -630,7 +629,7 @@ const TOUR=[
   {tab:0,nav:'#nav0',zona:()=>document.querySelector('.action-btns'),
    t:'Esta es <b>Principal</b>. Con estos dos botones anotás cada gasto o ingreso: es lo único que tenés que hacer todos los días.'},
   {tab:3,nav:'#nav3',zona:()=>document.getElementById('mg-card'),
-   t:'En <b>Mes actual</b> ves cuánto te queda libre este mes, después de tus gastos fijos.'},
+   t:'En <b>Mes actual</b> ves de dónde sale lo que te queda libre y qué te falta pagar.'},
   {tab:1,nav:'#nav1',zona:()=>document.querySelector('#tc .chart-card'),
    t:()=>hayMovs()?'En <b>Análisis</b> ves en qué se te va la plata: por categoría, por día y mes contra mes.':'En <b>Análisis</b> vas a ver en qué se te va la plata: por categoría, por día y mes contra mes. Se arma solo con lo que anotás.'},
   {tab:2,nav:'#nav2',zona:()=>document.querySelector('#tc .collapse'),

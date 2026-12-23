@@ -82,7 +82,7 @@ const OBJETIVOS=[
   {id:'finmes',i:'🗓️',n:'Llegar mejor a fin de mes'},
   {id:'ahorro',i:'🎯',n:'Ahorrar para algo'},
   {id:'deudas',i:'💳',n:'Salir de deudas'},
-  {id:'orden',i:'🧭',n:'Ordenarme en general'},
+  {id:'inv',i:'📈',n:'Seguir mis inversiones'},  // prende la sección de inversiones
 ];
 function objetivoDe(id){return OBJETIVOS.find(o=>o.id===id)||null}
 
