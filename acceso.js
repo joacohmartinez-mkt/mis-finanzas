@@ -26,12 +26,12 @@ function cuAbrir(p,o){
   if(typeof tourCerrar==='function')tourCerrar();
   cuRender();
 }
-// Con internet lento, al abrir no queda la pantalla en blanco: a los 300 ms aparece "Un segundo…".
+// Con internet lento, al abrir no queda la pantalla en blanco: a los 300 ms aparece la silueta de Principal (o "Un segundo…", si todavía no tiene app).
 let CARGA=0;
 function cuCarga(si){
   clearTimeout(CARGA);
   if(si)CARGA=setTimeout(()=>pwAbrir('cargando',()=>{},{}),300);
-  else if(PW&&PW.p==='cargando')pwCerrar();
+  else if(PW&&(PW.p==='cargando'||PW.p==='pasos'))pwCerrar();
 }
 function cuIr(p){CU.p=p;CU.error='';CU.errTipo='';CU.enviado=false;CU.t=Date.now();cuRender();}
 function cuListo(){return !CU.t||Date.now()-CU.t>280}
@@ -46,7 +46,7 @@ function cuGuia(d,q,s){
 function claveCampoHTML(id,valor,ver,ac,oninput,onblur,onenter){
   const nueva=ac==='new-password';
   return `<label class="ob-lbl" for="${id}">${nueva?'Elegí una contraseña':'Contraseña'}</label>
-    <div class="ob-clave"><input id="${id}" class="ob-input ob-input-md" type="${ver?'text':'password'}" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="72" placeholder="${nueva?'Al menos '+Cuenta.MIN_CLAVE+' caracteres':''}" value="${esc(valor)}" aria-describedby="${id}-err" oninput="${oninput}"${onblur?` onblur="${onblur}"`:''} onkeydown="if(event.key==='Enter'){event.preventDefault();${onenter}}">
+    <div class="ob-clave"><input id="${id}" class="ob-input ob-input-md" type="${ver?'text':'password'}" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="72" placeholder="${nueva?'Al menos '+Cuenta.MIN_CLAVE+' caracteres':''}" value="${esc(valor)}" aria-describedby="${id}-err" oninput="${oninput}"${onblur?` onblur="${onblur}"`:''} onkeydown="if(event.key==='Enter'){event.preventDefault();${onenter}}"><span class="ob-ok" aria-hidden="true">✓</span>
     <button type="button" class="ob-clave-ver" aria-pressed="${!!ver}" aria-controls="${id}" onclick="verClave('${id}',this)">${ver?'Ocultar':'Mostrar'}</button></div>
     <div class="ob-err" id="${id}-err" role="alert"></div>`;
 }
@@ -54,6 +54,7 @@ function campoErr(id,msg){
   const e=document.getElementById(id+'-err'),i=document.getElementById(id);
   if(e)e.textContent=msg||'';if(i)i.setAttribute('aria-invalid',msg?'true':'false');
 }
+const EMAIL_MAL='Revisá el email: tiene que ser como nombre@gmail.com';
 const NOTA_PRUEBA='<p class="ob-note cu-prueba">Modo prueba: no se manda ningún email y la contraseña no se revisa.</p>';
 // Cuenta a la que pertenece la app de este celular. Un id del modo prueba no cuenta cuando hay proyecto.
 function cuentaDelCelular(){
@@ -99,17 +100,18 @@ function cuRender(){
   if(CU.error&&(p==='email'||p==='olvido'))campoErr(p==='email'&&CU.errTipo==='clave'?'cu-clave':'cu-email',CU.error);
   // Con el email ya escrito, el foco va a la contraseña.
   const f=document.getElementById(p==='nueva'?'cu-clave':p==='email'&&emailOk(CU.email)?'cu-clave':(p==='email'||p==='olvido')&&!CU.enviado?'cu-email':'');
+  cuOk(true);
   if(f)setTimeout(()=>f.focus(),80);
   else{const h=st.querySelector('h1,h2');if(h){h.setAttribute('tabindex','-1');h.focus({preventScroll:true});}}
 }
 function cuEmailCampo(ac,enter){
   return `<label class="ob-lbl" for="cu-email">Email</label>
-      <input id="cu-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="nombre@gmail.com" value="${esc(CU.email)}" aria-describedby="cu-email-err" oninput="cuEmail(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();${enter}}">
+      <div class="ob-campo"><input id="cu-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="${ac}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="nombre@gmail.com" value="${esc(CU.email)}" aria-describedby="cu-email-err" oninput="cuEmail(this.value)" onblur="cuEmailSale()" onkeydown="if(event.key==='Enter'){event.preventDefault();${enter}}"><span class="ob-ok" aria-hidden="true">✓</span></div>
       <div class="ob-err" id="cu-email-err" role="alert"></div>`;
 }
 function cuTelCampo(){
   return `<label class="ob-lbl" for="cu-tel">Celular</label>
-      <div class="ob-tel"><span class="ob-tel-pre" aria-hidden="true">🇺🇾 +598</span><input id="cu-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="099 123 456" value="${esc(CU.tel)}" aria-describedby="cu-tel-err" oninput="cuTel(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cu-clave').focus()}"></div>
+      <div class="ob-tel"><span class="ob-tel-pre" aria-hidden="true">🇺🇾 +598</span><div class="ob-campo"><input id="cu-tel" class="ob-input ob-input-md" type="tel" inputmode="tel" autocomplete="tel-national" enterkeyhint="next" placeholder="099 123 456" value="${esc(telVivo(CU.tel))}" aria-describedby="cu-tel-err" oninput="cuTel(this)" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('cu-clave').focus()}"><span class="ob-ok" aria-hidden="true">✓</span></div></div>
       <div class="ob-err" id="cu-tel-err" role="alert"></div>`;
 }
 function cuPantalla(){
@@ -199,14 +201,31 @@ function cuCta(){
 }
 
 // ── Entrar: email y contraseña ──
-function cuEmail(v){CU.email=String(v||'').trim().slice(0,120);if(CU.error){CU.error='';CU.errTipo='';}campoErr('cu-email','');cuCta();}
-function cuClave(v){CU.clave=String(v||'');if(CU.errTipo==='clave'){CU.error='';CU.errTipo='';}campoErr('cu-clave','');cuCta();}
-function cuTel(v){CU.tel=String(v||'').slice(0,24);campoErr('cu-tel','');cuCta();}
+function cuEmail(v){CU.email=String(v||'').trim().slice(0,120);if(CU.error){CU.error='';CU.errTipo='';}campoErr('cu-email','');cuOk();cuCta();}
+// Al salir del email: si está mal escrito lo dice ahí mismo, y si parece un error de tipeo (gmail.con) lo pregunta.
+// Espera un instante: si salió del campo porque tocó un botón, el aviso no se lo mueve de lugar.
+function cuEmailSale(){setTimeout(()=>{
+  const i=document.getElementById('cu-email');if(!CU||!i||CU.enviando||CU.error||document.activeElement===i)return;
+  campoEmailSale('cu-email',CU.email,'cuEmailSug');cuOk(true);
+},150);}
+function cuEmailSug(v){CU.email=v;cuRender();}
+function campoEmailSale(id,v,fn,err){
+  const sug=emailSugerido(v),e=document.getElementById(err||id+'-err');
+  campoErr(id,v&&!emailOk(v)?EMAIL_MAL:'');if(err&&e)e.textContent=v&&!emailOk(v)?EMAIL_MAL:'';
+  if(sug&&emailOk(v)&&e)e.innerHTML=`<button type="button" class="cu-link" onclick="${fn}('${ja(sug)}')">¿Quisiste decir ${esc(sug)}?</button>`;
+}
+// Los tildes verdes van solo al crear la cuenta: al entrar parecería que ya comprobamos que esa cuenta existe.
+function cuOk(sale){
+  const c=CU&&CU.p==='email'&&CU.modo==='crear';
+  campoOk('cu-email',c&&sale&&emailOk(CU.email)&&!emailSugerido(CU.email));campoOk('cu-tel',c&&telNorm(CU.tel));campoOk('cu-clave',c&&Cuenta.claveOk(CU.clave));
+}
+function cuClave(v){CU.clave=String(v||'');if(CU.errTipo==='clave'){CU.error='';CU.errTipo='';}campoErr('cu-clave','');campoOk('cu-clave',CU.p==='email'&&CU.modo==='crear'&&Cuenta.claveOk(CU.clave));cuCta();}
+function cuTel(el){CU.tel=campoTel(el).slice(0,24);campoErr('cu-tel','');campoOk('cu-tel',telNorm(CU.tel));cuCta();}
 function cuModo(m){if(!CU)return;CU.modo=m;CU.clave='';CU.verClave=false;cuIr('email');}
 async function cuEntrar(){
   if(!CU||CU.enviando||!cuListo())return;
   const crear=CU.modo==='crear';
-  if(!emailOk(CU.email)){campoErr('cu-email',CU.email?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí tu email.');document.getElementById('cu-email').focus();return;}
+  if(!emailOk(CU.email)){campoErr('cu-email',CU.email?EMAIL_MAL:'Escribí tu email.');document.getElementById('cu-email').focus();return;}
   if(pideTel()&&!telNorm(CU.tel)){campoErr('cu-tel',telFalta(CU.tel));document.getElementById('cu-tel').focus();return;}
   const falta=crear?Cuenta.claveFalta(CU.clave):CU.clave?'':'Escribí tu contraseña.';
   if(falta){campoErr('cu-clave',falta);document.getElementById('cu-clave').focus();return;}
@@ -244,7 +263,7 @@ function cuCrearCon(){
 // "Me olvidé la contraseña": manda el link. Al abrirlo vuelve a esta misma dirección de la app.
 async function cuPedirLink(){
   if(!CU||CU.enviando||!cuListo())return;
-  if(!emailOk(CU.email)){campoErr('cu-email',CU.email?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí tu email.');document.getElementById('cu-email').focus();return;}
+  if(!emailOk(CU.email)){campoErr('cu-email',CU.email?EMAIL_MAL:'Escribí tu email.');document.getElementById('cu-email').focus();return;}
   CU.enviando=true;cuCta();
   const r=await Cuenta.recuperar(CU.email,volverAEstaApp());
   if(!CU)return;
@@ -288,10 +307,12 @@ async function cuDespuesDeEntrar(s){
     entrarConPlan();return;
   }
   // En este celular no está la app, pero su cuenta ya la tiene: se baja y entra directo.
-  if(CU){CU.enviando=true;cuCta();}
+  if(CU&&CU.p==='email'&&Cuenta.modo()==='real')pasosAbrir('Abriendo tu app',['Entraste a tu cuenta','Buscando lo que anotaste','Revisando tu plan'],1);
+  else if(CU){CU.enviando=true;cuCta();}
   const deLaNube=await cuBajarDeLaNube(s);
   if(CU){CU.enviando=false;if(!deLaNube)cuCta();}
   if(deLaNube)return;
+  if(deLaNube===false)await pasoListo();
   if(deLaNube===null){cuAbrir('sindatos',{email:s.user.email});return;}
   // Tenía el registro a medio terminar con este email (por ejemplo, se le venció la sesión en el paywall): sigue ahí.
   const b=obBorradorSirve(s);
@@ -321,7 +342,7 @@ function obBorradorGuardar(){
 // Se llama solo cuando ya se sabe que la cuenta no tiene una app armada: nunca la pisa. Al terminar, el perfil de verdad lo reemplaza.
 function obBorradorSubir(){
   if(!OB||OB.rehacer||Cuenta.modo()!=='real')return;
-  af({action:'setperfil',perfil:{v:1,onboarded:false,borrador:obBorradorDatos()}});DB.sincronizar();
+  af({action:'setperfil',perfil:{v:1,onboarded:false,borrador:obBorradorDatos()}});return DB.sincronizar();
 }
 // El registro guardado que se puede seguir: con sesión, solo el de ese mismo email; sin sesión, uno que todavía pida crear la cuenta.
 function obBorradorSirve(ses){
@@ -386,6 +407,7 @@ async function cuBajarDeLaNube(s){
   obBorradorBorrar();
   OB=null;
   instPedirDespues();  // navegador nuevo (otro celular, o salió de Instagram): se le ofrece el ícono al entrar
+  await pasoListo();
   entrarConPlan();return true;
 }
 // Este celular tiene la app de otra cuenta (la prestó, o no se acuerda la contraseña): se saca de acá para entrar con otra.

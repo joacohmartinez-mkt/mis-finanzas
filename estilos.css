@@ -137,13 +137,11 @@ button,[role="button"]{touch-action:manipulation}
 .mov-amt.i{color:var(--grnT)}.mov-amt.e{color:var(--redT)}
 .mov-chev{color:var(--t3);font-size:16px;flex-shrink:0}
 
-/* EMPTY / SPIN */
+/* EMPTY */
 .empty{text-align:center;padding:44px 20px;color:var(--t3)}
 .empty-ico{font-size:32px;margin-bottom:10px;opacity:.5}
 .empty-ttl{font-size:15px;font-weight:600;color:var(--t2);margin-bottom:4px}
 .empty-sub{font-size:12px;line-height:1.6}
-.spin{width:18px;height:18px;border:2px solid var(--brd);border-top-color:var(--blue);border-radius:50%;animation:spin .7s linear infinite;margin:40px auto}
-@keyframes spin{to{transform:rotate(360deg)}}
 
 /* DASHBOARD */
 .chart-card{background:var(--surf);border:1px solid var(--brd);border-radius:var(--r);margin:12px 14px 0;padding:16px;box-shadow:var(--sh)}
@@ -441,6 +439,8 @@ button,[role="button"]{touch-action:manipulation}
 .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
 /* ── PULIDO: respuesta al toque ── */
+/* Todo lo que se toca responde al instante. Va sin peso: lo que tiene su propia respuesta manda. */
+:where(button:not(:disabled),[role=button],.chip,.saldo-row.link):where(:active){opacity:.7}
 .chip:active,.ccell:active,.act-btn:active,.savebtn:active,.ob-tile:active,.ob-chip:active,.ob-opt:active,.ob-cta:active,.fs-btn:active{transform:scale(.97)}
 .chip,.ccell,.act-btn,.savebtn{transition:background .14s,color .14s,border-color .14s,transform .12s var(--ease)}
 .amt-cur{margin-right:4px}
@@ -752,7 +752,7 @@ button.ant-f{cursor:pointer}
 .ob-mchip{min-height:56px;border:1.5px solid var(--brd);border-radius:14px;background:var(--surf);font:700 17px 'Inter',sans-serif;color:var(--t1);cursor:pointer;font-variant-numeric:tabular-nums;transition:border-color .15s,background .15s,color .15s,transform .12s var(--ease)}
 .ob-mchip:active{transform:scale(.97)}
 .ob-mchip.on{border-color:var(--blue);background:var(--bluel);color:#1d4ed8}
-.ob-mchip-otro{grid-column:1/-1;font-size:15px;font-weight:600;color:var(--t2)}
+.ob-mchip-otro{font-size:15px;font-weight:600;color:var(--t2)}
 .ob-goal-in{display:flex;align-items:center;gap:8px;margin-top:10px;min-height:58px;padding:0 16px;border:1.5px solid var(--blue);border-radius:14px;background:var(--surf);animation:obIn .2s var(--ease) both}
 .ob-goal-cur{font:600 16px 'Inter',sans-serif;color:var(--t3)}
 .ob-goal-in input{flex:1;min-width:0;border:0;background:transparent;outline:none;font:700 22px 'Inter',sans-serif;color:var(--t1);font-variant-numeric:tabular-nums}
@@ -998,9 +998,60 @@ button.ant-f{cursor:pointer}
 .ob-pw #pw-err:not(:empty){margin-top:10px}
 
 .pw-carga{padding-top:18vh}
-.pw-spin{width:34px;height:34px;margin:20px auto 0;border-radius:50%;border:3px solid var(--brd);border-top-color:var(--blue);animation:pwGira .8s linear infinite}
+/* Pasos a la vista: qué se está haciendo, con un tilde cuando termina */
+.pasos{list-style:none;display:inline-flex;flex-direction:column;gap:14px;margin-top:22px;text-align:left}
+.pasos li{display:flex;align-items:center;gap:11px;font-size:15px;font-weight:500;color:var(--t3);line-height:1.3;transition:color var(--dur)}
+.pasos i{flex-shrink:0;width:24px;height:24px;border-radius:50%;border:2.5px solid var(--brd);display:flex;align-items:center;justify-content:center;font:800 13px 'Inter',sans-serif}
+.pasos .ahora{color:var(--t1);font-weight:600}
+.pasos .ahora i{border-top-color:var(--blue);animation:pwGira .8s linear infinite}
+.pasos .hecho{color:var(--t1)}
+.pasos .hecho i{border:0;background:var(--grnl);color:var(--grnT);animation:obPop .25s var(--ease) both}
+.pasos .hecho i::after{content:'✓'}
 @keyframes pwGira{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){.pw-spin{animation:none!important}}
+/* Cuánto falta para confirmar el pago */
+.pw-esp{margin-top:22px;text-align:center}
+.pw-esp-b{height:8px;border-radius:8px;background:var(--brd);overflow:hidden}
+.pw-esp-b i{display:block;height:100%;border-radius:8px;background:var(--blue);transform:scaleX(0);transform-origin:left;transition:transform 3s linear}
+.pw-esp-b i.ok{background:var(--grn);transition-duration:.3s}
+.pw-esp p{margin-top:12px;font-size:14.5px;color:var(--t2);font-variant-numeric:tabular-nums}
+.pw-esp p.ok{color:var(--grnT);font-weight:600}
+/* Siluetas: la forma de lo que está por aparecer */
+.sil,.sil-card{animation:silLate 1.3s ease-in-out infinite alternate}
+.sil{padding:14px 14px 0}
+.sil b,.sil i,.sil em,.sil-card b{display:block;border-radius:7px;background:#dededb}
+.sil-fila{display:flex;align-items:center;gap:10px;height:58px;padding:0 12px;margin-bottom:6px;background:var(--surf);border:1px solid var(--brd);border-radius:var(--rs)}
+.sil-fila i{width:36px;height:36px;border-radius:10px;flex-shrink:0}
+.sil-fila span{flex:1}.sil-fila b{width:52%;height:11px}.sil-fila b+b{width:34%;height:9px;margin-top:7px}
+.sil-fila em{width:58px;height:12px}
+.sil-card{background:var(--card-dark);border-radius:var(--r);padding:18px 20px 16px}
+.sil-card b{background:rgba(255,255,255,.13);width:74px;height:10px}
+.sil-card .g{width:178px;height:32px;margin-top:11px}
+.sil-card hr{border:0;border-top:1px solid rgba(255,255,255,.09);margin:18px -20px 0}
+.sil-card .f{width:100%;height:14px;margin-top:17px}
+.sil-card div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:19px}.sil-card div b{width:auto;height:44px;border-radius:var(--rs)}
+.ob-pw-cargando .sil{padding:14px 0 0}
+@keyframes silLate{from{opacity:1}to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.pasos .ahora i,.pasos .hecho i,.sil,.sil-card{animation:none!important}.pw-esp-b i{transition:none}}
+/* Tilde verde en lo que ya está bien */
+.ob-campo{position:relative;flex:1;min-width:0}
+.ob-campo .ob-input{width:100%}
+.ob-ok{display:none;position:absolute;top:50%;right:14px;width:22px;height:22px;margin-top:-11px;border-radius:50%;background:var(--grnl);color:var(--grnT);font:800 12.5px/22px 'Inter',sans-serif;text-align:center;pointer-events:none}
+.ob-input[data-ok]{border-color:#86d9a4;padding-right:46px}
+.ob-input[data-ok]~.ob-ok{display:block;animation:obPop .2s var(--ease) both}
+.ob-clave .ob-input[data-ok]{padding-right:116px}.ob-clave .ob-ok{right:88px}
+@media (prefers-reduced-motion:reduce){.ob-ok{animation:none!important}}
+/* Meta sugerida y "Ver más" en las listas de chips */
+.ob-mchip{position:relative}.ob-sug{position:absolute;top:-9px;right:10px;padding:2px 8px;border-radius:20px;background:#15803d;color:#fff;font:700 11px/1.35 'Inter',sans-serif}
+.ob-chip-mas{color:var(--blue);font-weight:600}
+/* Lo que ya anotó antes, para tocarlo en vez de escribirlo */
+.mov-rec{display:flex;gap:7px;overflow-x:auto;margin:0 -14px 8px;padding:0 14px;scrollbar-width:none;flex-shrink:0}
+.mov-rec::-webkit-scrollbar{display:none}
+.mov-rec[hidden]{display:none}
+.rec-chip{position:relative;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;max-width:190px;min-height:34px;padding:0 12px;border:1px solid var(--brd);border-radius:18px;background:var(--surf);font:500 13px 'Inter',sans-serif;color:var(--t1);cursor:pointer}
+.rec-chip::after{content:'';position:absolute;inset:-4px 0}
+.rec-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec-chip.s{border-color:var(--blue);background:var(--bluel);color:#1d4ed8;font-weight:600}
+@media (max-height:679px){.mov-rec:not(.ver){display:none}}
 
 /* Solo lectura: aviso arriba y diálogo con botón azul (no es una acción destructiva) */
 .plan-aviso{flex-shrink:0;display:flex;align-items:center;gap:10px;padding:4px 10px 4px 16px;background:var(--accl);border-bottom:1px solid #f1dca0;font-size:13px;color:#7a4a05}

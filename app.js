@@ -164,6 +164,16 @@ async function fetchRate(){
 }
 // Un monto guardado, como se escribe acá (con coma): va en los campos para editar y montoDe() lo entiende igual.
 function montoTxt(v){v=+v||0;return Number.isInteger(v)?v.toLocaleString('es-UY'):String(v).replace('.',',')}
+// ── Campos que se acomodan solos mientras se escribe ──
+// La persona escribe como quiere y el campo le da la forma (catalogo.js), con el cursor detrás del mismo número.
+function campoVivo(el,fn){
+  const fin=el.selectionStart===el.value.length,n=(el.value.slice(0,el.selectionStart).match(/[\d,]/g)||[]).length;
+  const v=fn(el.value,el._antes===undefined?el.defaultValue:el._antes);
+  if(v!==el.value){el.value=v;const c=fin?v.length:cursorEn(v,n);el.setSelectionRange(c,c);}
+  return el._antes=v;
+}
+function campoMonto(el){return campoVivo(el,montoVivo)}
+function campoTel(el){return campoVivo(el,telVivo)}
 function fmtRate(v){return (+v||0).toLocaleString(CUR.loc,{maximumFractionDigits:2})}
 
 // ── API ───────────────────────────────────────────────────────────
@@ -402,6 +412,11 @@ function mesesAntHTML(){
 function irAlMes(y,m){S.year=y;S.month=m;S._prefetchedKey=null;renderML();loadMovs();window.scrollTo(0,0);}
 
 // ── TAB 0: PRINCIPAL ──────────────────────────────────────────────
+// Mientras carga se ve la forma de lo que viene, no una rueda: Principal entera al abrir la app, o solo la lista de un mes.
+function siluetaFilas(n){return '<div class="sil" aria-hidden="true">'+'<div class="sil-fila"><i></i><span><b></b><b></b></span><em></em></div>'.repeat(n)+'</div>'}
+function siluetaPrincipal(){
+  return `<p class="vh" role="status">Abriendo tu app…</p><div class="sil-card" aria-hidden="true"><b></b><b class="g"></b><hr><b class="f"></b><b class="f"></b><div><b></b><b></b></div></div>`+siluetaFilas(4);
+}
 function renderTab0(){
   const mes=esMesActual(),mg=mes?margenActual():null;
   // En el mes en curso, arriba va lo que hay hoy. En otros meses, con cuánto cerró.
@@ -435,7 +450,7 @@ function renderTab0(){
   </div>`;
   if(mes)h+=mesesAntHTML();
 
-  if(S.loading&&!S.movs.length){h+='<div class="spin"></div>';document.getElementById('tc').innerHTML=h;return;}
+  if(S.loading&&!S.movs.length){h+=siluetaFilas(4);document.getElementById('tc').innerHTML=h;return;}
   const movs=[...S.movs].sort((a,b)=>b.fecha.localeCompare(a.fecha)||b.id.localeCompare(a.id));
   if(!movs.length){
     const x=mesActualCtx(),esteMes=S.month===x.cm&&S.year===x.cy,nada=esteMes&&!hayMovs();
@@ -992,7 +1007,7 @@ function buildSim(mg){
   if(S.simCat&&!cats.includes(S.simCat))S.simCat='';
   const r=simRes(mg);
   return `<div class="chart-card"><div class="chart-title">Simular un gasto</div>
-  <div class="sim-row"><input class="sim-inp" type="text" inputmode="decimal" autocomplete="off" id="sim-amt" placeholder="Monto" value="${esc(S.simAmt)}" oninput="simUpd()" aria-label="Monto a simular">
+  <div class="sim-row"><input class="sim-inp" type="text" inputmode="decimal" autocomplete="off" id="sim-amt" placeholder="Monto" value="${esc(S.simAmt)}" oninput="campoMonto(this);simUpd()" aria-label="Monto a simular">
   <select class="sim-sel" id="sim-cat" onchange="simUpd()" aria-label="Categoría del gasto"><option value="">Sin tope</option>${cats.map(c=>`<option value="${esc(c)}"${S.simCat===c?' selected':''}>${esc(c)}${S.hideBal?'':' · quedan '+fU(mg.resto[c])}</option>`).join('')}</select></div>
   <div class="sim-res ${r.cls}${S.hideBal&&r.s?' amt-hidden':''}" id="sim-res">${esc(r.txt)}</div></div>`;
 }
@@ -1025,7 +1040,7 @@ function payFijo(id){
   const x=S._mg&&S._mg.items.find(i=>i.f.id===id);if(!x)return;
   openAdd();S.cat=x.f.categoria;renderCatGrid();
   S.npStr=String(Math.round(x.est));renderAmtNum();setMet(x.f.metodo||metDef());
-  document.getElementById('f-motivo').value=x.f.nombre;movDetalle(true);
+  document.getElementById('f-motivo').value=x.f.nombre;movDetalle(true);renderRecientes();
 }
 function renderTab3(){
   const now=new Date(),cy=now.getFullYear(),cm=now.getMonth()+1;
@@ -1330,7 +1345,7 @@ function buildBudgetEditor(){
   let h=`<p class="ed-hint">Un tope por mes para cada categoría. Rige desde este mes; lo anterior queda como historial.${ay('tope')}</p>`;
   CAT_E.forEach((c,i)=>{
     const b=buds[c.k];
-    h+=`<div class="bset-row"><span class="bset-ico" aria-hidden="true">${c.i}</span><label class="bset-name" for="bud-${i}">${esc(c.k)}${b&&b.fijo?'<span class="fijo-tag">fijo</span>':''}</label><input id="bud-${i}" type="text" class="bset-inp" value="${b?montoTxt(b.monto):''}" placeholder="0" inputmode="decimal" autocomplete="off" onchange="setBudgetInp('${ja(c.k)}',this.value)"><span class="bset-cur">${esc(CUR.sym)}/mes</span></div>`;
+    h+=`<div class="bset-row"><span class="bset-ico" aria-hidden="true">${c.i}</span><label class="bset-name" for="bud-${i}">${esc(c.k)}${b&&b.fijo?'<span class="fijo-tag">fijo</span>':''}</label><input id="bud-${i}" type="text" class="bset-inp" value="${b?montoTxt(b.monto):''}" placeholder="0" inputmode="decimal" autocomplete="off" oninput="campoMonto(this)" onchange="setBudgetInp('${ja(c.k)}',this.value)"><span class="bset-cur">${esc(CUR.sym)}/mes</span></div>`;
   });
   return h;
 }
@@ -1435,13 +1450,13 @@ function buildAjustes(){
   const goalCurs=[CUR.code,'USD'];
   return `
   <div class="conf-block"><label class="conf-lbl" for="c-nombre">Tu nombre</label><div class="conf-row-i"><input class="conf-inp-s" id="c-nombre" value="${esc(P.nombre)}" maxlength="30" placeholder="Cómo te llamamos" autocomplete="given-name" onkeydown="if(event.key==='Enter')saveNombre()"><button type="button" class="conf-btn" onclick="saveNombre()">OK</button></div></div>
-  <div class="conf-block"><label class="conf-lbl" for="c-goal">Meta de ahorro mensual</label><div class="conf-row-i"><input class="conf-inp-s" type="text" inputmode="decimal" autocomplete="off" id="c-goal" value="${S.goal.amt?montoTxt(S.goal.amt):''}" placeholder="0"><select class="conf-inp-s goal-cur" id="c-gcur" aria-label="Moneda de la meta">${goalCurs.map(c=>`<option${S.goal.cur===c?' selected':''}>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="saveGoal()">OK</button></div></div>
+  <div class="conf-block"><label class="conf-lbl" for="c-goal">Meta de ahorro mensual</label><div class="conf-row-i"><input class="conf-inp-s" type="text" inputmode="decimal" autocomplete="off" oninput="campoMonto(this)" id="c-goal" value="${S.goal.amt?montoTxt(S.goal.amt):''}" placeholder="0"><select class="conf-inp-s goal-cur" id="c-gcur" aria-label="Moneda de la meta">${goalCurs.map(c=>`<option${S.goal.cur===c?' selected':''}>${c}</option>`).join('')}</select><button type="button" class="conf-btn" onclick="saveGoal()">OK</button></div></div>
   <div class="conf-block"><label class="conf-lbl" for="c-usd">Precio del dólar (se actualiza solo)</label><div class="conf-row-i"><span class="conf-unit">1 USD =</span><input class="conf-inp-s" type="text" inputmode="decimal" autocomplete="off" id="c-usd" value="${montoTxt(S.usdRate)}"><span class="conf-unit">${CUR.code}</span><button type="button" class="conf-btn" onclick="saveRate()">OK</button></div></div>
   ${typeof planAjustesHTML==='function'?planAjustesHTML():''}
   <div class="conf-block"><div class="conf-lbl">Tu cuenta</div>
     ${Cuenta.sesion()?`<div class="conf-sub">Email</div><div class="conf-ro">${esc(Cuenta.sesion().user.email)}</div><div class="conf-note">Es con el que entrás a la app.</div>${DB.estado().activo?`<div class="conf-note sync-estado" id="sync-estado" aria-live="polite">${esc(syncTexto())}</div>`:''}`
     :`<label class="conf-sub" for="c-email">Email</label><input class="conf-inp" id="c-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" placeholder="nombre@gmail.com" value="${esc(P.contacto&&P.contacto.email||'')}">`}
-    <label class="conf-sub" for="c-tel">Celular</label><div class="conf-row-i" style="margin-top:0"><input class="conf-inp-s" id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="099 123 456" value="${esc(P.contacto&&P.contacto.tel||'')}" aria-describedby="c-tel-err" oninput="document.getElementById('c-tel-err').textContent=''"><button type="button" class="conf-btn" onclick="saveContacto()">OK</button></div><div class="ob-err" id="c-tel-err" role="alert"></div>
+    <label class="conf-sub" for="c-tel">Celular</label><div class="conf-row-i" style="margin-top:0"><input class="conf-inp-s" id="c-tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="099 123 456" value="${esc(telVivo(P.contacto&&P.contacto.tel||''))}" aria-describedby="c-tel-err" oninput="campoTel(this);document.getElementById('c-tel-err').textContent=''" onblur="document.getElementById('c-tel-err').textContent=this.value.trim()?telFalta(this.value):''"><button type="button" class="conf-btn" onclick="saveContacto()">OK</button></div><div class="ob-err" id="c-tel-err" role="alert"></div>
     ${sw('sw-promos','Promos y tips por email','Promos exclusivas y tips de finanzas. Te das de baja cuando quieras.',!!(P.contacto&&P.contacto.promos),'setPromos(this.checked)')}
     ${Cuenta.sesion()&&Cuenta.modo()==='real'?`<button type="button" class="conf-line" onclick="cambiarContrasena()"><span class="cl-t">Cambiar contraseña</span><span class="cl-s">Elegís una nueva, sin esperar ningún email.</span></button>`:''}
     ${Cuenta.sesion()?`<button type="button" class="conf-line" onclick="cerrarSesion()"><span class="cl-t">Cerrar sesión</span><span class="cl-s">${DB.estado().activo?'Tus datos quedan guardados en tu cuenta.':'Tus datos quedan en este celular.'}</span></button>`:''}
@@ -1571,7 +1586,7 @@ function openAdd(){
   document.getElementById('f-motivo').value='';document.getElementById('f-nota').value='';
   document.getElementById('del-btn').style.display='none';
   document.getElementById('form-ttl').textContent='Nuevo movimiento';document.getElementById('mov-ok').textContent='Guardar';
-  movDetalle(false);document.getElementById('mov-body').scrollTop=0;
+  movDetalle(false);S.recSel='';document.getElementById('mov-rec').classList.remove('ver');renderRecientes();document.getElementById('mov-body').scrollTop=0;
   document.getElementById('ov-form').classList.add('open');
 }
 // Fecha y nota: atrás de un toque al anotar; abiertos al editar.
@@ -1594,7 +1609,7 @@ function openEdit(id){
   document.getElementById('f-motivo').value=m.motivo||'';document.getElementById('f-nota').value=m.nota||'';
   document.getElementById('del-btn').style.display='block';
   document.getElementById('form-ttl').textContent='Editar movimiento';document.getElementById('mov-ok').textContent='Guardar cambios';
-  movDetalle(true);document.getElementById('mov-body').scrollTop=0;
+  movDetalle(true);renderRecientes();document.getElementById('mov-body').scrollTop=0;
   document.getElementById('ov-form').classList.add('open');
 }
 function closeOv(e,id){if(e&&e.target.id!==id)return;document.getElementById(id).classList.remove('open')}
@@ -1603,13 +1618,32 @@ function setTipo(t){
   // En un gasto la categoría se elige: si viniera una marcada, quien no la mira guarda todo ahí y el análisis miente.
   const cats=t==='INGRESO'?CAT_I:CAT_E;S.catTodas=false;S.catUso=usoCats(t);
   if(!S.editId||!cats.some(c=>c.k===S.cat))S.cat=t==='INGRESO'||cats.length===1?cats[0].k:'';
-  renderCatGrid();renderCuotas();
+  renderCatGrid();renderCuotas();renderRecientes();
+}
+// Lo que ya anotó ("Ta-Ta", "STM"), para tocarlo: pone la descripción, la categoría y la forma de pago de la última vez.
+// Solo al anotar algo nuevo. Si escribe, quedan las que coinciden. En un celular bajo aparece al tocar la descripción (estilos.css).
+function movs2Meses(){const x=mesActualCtx();return[...(lc(x.pm,x.py)||[]),...dataFor(x.cm,x.cy)]}
+function renderRecientes(){
+  const el=document.getElementById('mov-rec'),t=document.getElementById('f-motivo').value.trim(),q=normTxt(t),sel=!!t&&S.recSel===t;
+  const todas=S.editId?[]:descRecientes(movs2Meses(),S.tipo,S.tipo==='INGRESO'?CAT_I:CAT_E,S.fijos,60);
+  const ver=todas.filter(r=>sel||!t||normTxt(r.t).includes(q)).slice(0,8),x=el.scrollLeft;
+  if(sel&&!ver.some(r=>r.t===t))ver.unshift(...todas.filter(r=>r.t===t));
+  S.recientes=ver;el.hidden=!ver.length;
+  el.innerHTML=ver.map((r,i)=>`<button type="button" class="rec-chip${sel&&r.t===t?' s':''}" aria-pressed="${sel&&r.t===t}" onclick="usarReciente(${i})"><span aria-hidden="true">${ICO[r.cat]||'📌'}</span><span class="rec-t">${esc(r.t)}</span></button>`).join('');
+  el.scrollLeft=x;
+}
+function usarReciente(i){
+  const r=S.recientes[i],inp=document.getElementById('f-motivo');if(!r)return;
+  const saca=S.recSel===r.t&&inp.value.trim()===r.t;  // tocarla de nuevo la saca
+  S.recSel=saca?'':r.t;inp.value=S.recSel;inp.blur();
+  if(!saca){S.cat=r.cat;renderCatGrid();if(P.metodos.some(m=>m.k===r.met))setMet(r.met);}
+  renderRecientes();
 }
 // Cuántas veces se usó cada categoría este mes y el anterior.
-function usoCats(t){const x=mesActualCtx(),n={};[...dataFor(x.cm,x.cy),...(lc(x.pm,x.py)||[])].forEach(m=>{if(m.tipo===t)n[m.categoria]=(n[m.categoria]||0)+1});return n}
+function usoCats(t){const n={};movs2Meses().forEach(m=>{if(m.tipo===t)n[m.categoria]=(n[m.categoria]||0)+1});return n}
 function renderCatGrid(){
   const cats=S.tipo==='INGRESO'?CAT_I:CAT_E;const sc=S.tipo==='INGRESO'?'si':'se';
-  const max=window.innerHeight>=720?12:8,ver=S.catTodas?cats:catsVista(cats,max,S.catUso,S.cat);  // dos filas, o tres en un celular alto
+  const max=window.innerHeight>=740?12:8,ver=S.catTodas?cats:catsVista(cats,max,S.catUso,S.cat);  // dos filas, o tres en un celular alto
   const g=document.getElementById('catgrid');g.classList.remove('falta');
   g.innerHTML=ver.map(c=>`<button type="button" class="ccell${S.cat===c.k?' '+sc:''}" aria-pressed="${S.cat===c.k}" onclick="setCat('${ja(c.k)}')"><span class="cico" aria-hidden="true">${c.i}</span><span class="cname">${esc(c.k).replace(/\//g,'/<wbr>')}</span></button>`).join('')+
     (ver.length<cats.length?`<button type="button" class="ccell" onclick="verCats()" aria-label="Ver las otras ${cats.length-ver.length} categorías"><span class="cico" aria-hidden="true">⋯</span><span class="cname">Más</span></button>`:'');
@@ -1790,6 +1824,7 @@ function syncTexto(){
 // ── INICIO ────────────────────────────────────────────────────────
 // Se llama desde index.html cuando ya cargaron todos los scripts.
 async function inicio(){
+  document.addEventListener('touchstart',()=>{},{passive:true});  // sin esto, en el iPhone los botones no muestran que los tocaste
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){
       document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));

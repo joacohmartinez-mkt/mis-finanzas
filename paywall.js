@@ -37,15 +37,20 @@ function pwFecha(t){const o={day:'numeric',month:'long'};if(new Date(t)-Date.now
 
 // ── La puerta ──
 async function puertaPlan(luego,o){
-  o=o||{};cuCarga(false);
+  o=o||{};
+  const pasos=!!PW&&PW.p==='pasos';if(!pasos)cuCarga(false);  // si ya se ven los pasos, siguen a la vista hasta tener la respuesta
   if(!Cuenta.sesion()){
     if(o.desde==='app'&&Cuenta.modo()==='prueba'){PLAN_EST=null;pwCerrar();luego();planAviso();return;}
     pwSinSesion();return;
   }
   const tok={};puertaPlan.tok=tok;
-  const carga=setTimeout(()=>{if(puertaPlan.tok===tok)pwAbrir('cargando',luego,o)},300);
-  const e=await Plan.estado();
+  const carga=pasos?0:setTimeout(()=>{if(puertaPlan.tok===tok)pwAbrir('cargando',luego,o)},300);
+  const lee=Plan.estado();
+  let bien=true;  // recién registrado: se tilda "guardado" solo si es verdad (obSubido)
+  if(o.antes){bien=await o.antes;o.antes=null;if(bien)await pasoListo();}
+  const e=await lee;
   clearTimeout(carga);
+  if(bien&&e.nivel)await pasoListo();
   if(puertaPlan.tok!==tok)return;
   if(e.sesion){pwSinSesion();return;}
   if(e.nivel===null){pwAbrir('sinred',luego,o);return;}
@@ -112,13 +117,27 @@ async function pwSinSesion(){
   cuAbrir('email',{email,volver:false,modo:'entrar',nota:'Por seguridad, entrá de nuevo. '+(P&&P.onboarded?'Lo que anotaste está guardado en este celular.':'Lo que respondiste está guardado.')});
 }
 
+// ── Pasos a la vista ──
+// En vez de una espera muda: qué se está haciendo, con un tilde cuando cada cosa terminó de verdad.
+// Cada paso queda un instante a la vista para poder leerlo, aunque haya terminado antes.
+const PASO_MS=380,pwEspera=ms=>new Promise(r=>setTimeout(r,ms));
+function pasosAbrir(titulo,lista,hechos){pwAbrir('pasos',()=>{},{titulo,lista,hechos:hechos||0});PW.t0=Date.now();}
+function pasosHTML(o){return o.lista.map((t,i)=>`<li class="${i<o.hechos?'hecho':i===o.hechos?'ahora':''}"><i aria-hidden="true"></i>${esc(t)}${i<o.hechos?'<span class="vh"> (listo)</span>':''}</li>`).join('')}
+async function pasoListo(){
+  const yo=PW;if(!yo||yo.p!=='pasos')return;
+  await pwEspera(PASO_MS-(Date.now()-yo.t0));if(PW!==yo)return;
+  yo.o.hechos++;yo.t0=Date.now();
+  document.getElementById('ob-pasos').innerHTML=pasosHTML(yo.o);
+  if(yo.o.hechos===yo.o.lista.length)await pwEspera(PASO_MS);
+}
+
 // ── Pantallas ──
 function pwAbrir(p,luego,o){
   CU=null;
   const ant=PW;
   const fila=o&&o.fila||null,sigue=fila&&fila.prueba_usada&&fila.plan;  // ya tuvo plan: arranca en ese, no en uno más caro
   // Alguien nuevo arranca en el mensual, que es el de los días gratis que se le acaban de contar.
-  PW={p,luego,o:o||{},fila,plan:ant&&ant.p!=='cargando'&&ant.plan||sigue||(Plan.conPrueba(fila,Plan.precios())?'mensual':'anual'),desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,pideEmail:!!(ant&&ant.pideEmail),enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
+  PW={p,luego,o:o||{},fila,plan:ant&&ant.p!=='cargando'&&ant.p!=='pasos'&&ant.plan||sigue||(Plan.conPrueba(fila,Plan.precios())?'mensual':'anual'),desde:ant?ant.desde:undefined,emailPago:ant?ant.emailPago:undefined,pideEmail:!!(ant&&ant.pideEmail),enviando:false,err:'',dir:1,sinPrueba:!!(ant&&ant.sinPrueba)};
   const el=document.getElementById('ob');el.hidden=false;document.getElementById('app').hidden=true;
   document.querySelectorAll('.ov.open').forEach(x=>x.classList.remove('open'));
   if(typeof tourCerrar==='function')tourCerrar();
@@ -153,7 +172,7 @@ function pwRender(){
   }
   // Arriba a la derecha: salir de la cuenta (o volver a la app, si vino desde el aviso de solo lectura).
   const sk=document.getElementById('ob-skip');
-  sk.hidden=p==='cargando';
+  sk.hidden=p==='cargando'||p==='pasos';
   // Mientras confirma el pago, quien ya tiene la app vuelve a ella: no hace falta cerrar la sesión.
   const vuelve=PW.o.directo?pwVolverApp:p==='confirmando'&&P&&P.onboarded?pwEntrarIgual:null;
   sk.textContent=vuelve?'Cerrar':'Salir';
@@ -192,7 +211,9 @@ function pwResumen(){
 function pwPantalla(){
   const pr=Plan.precios();
   switch(PW.p){
-  case 'cargando':return `<div class="ob-fin pw-carga"><div class="ob-listo-chanchi">${CHANCHI}</div><p class="ob-p" role="status">Un segundo…</p></div>`;
+  // Con la app ya armada se ve la silueta de Principal, que es lo que está por aparecer.
+  case 'cargando':return P&&P.onboarded&&!PW.o.directo&&PW.o.desde!=='registro'?siluetaPrincipal():`<div class="ob-fin pw-carga"><div class="ob-listo-chanchi">${CHANCHI}</div><p class="ob-p" role="status">Un segundo…</p></div>`;
+  case 'pasos':return `<div class="ob-fin pw-carga"><div class="ob-listo-chanchi">${CHANCHI}</div><h2 class="ob-h2">${esc(PW.o.titulo)}</h2><ul class="pasos" id="ob-pasos" role="status">${pasosHTML(PW.o)}</ul></div>`;
   case 'plan':{
     const r=pwResumen();
     return cuGuia('¡Mirá lo que armamos!',r.nombre?'Tu app, '+r.nombre:'Tu app está lista','Lista para que sepas en qué se te va la plata.')+
@@ -224,7 +245,7 @@ function pwPantalla(){
   case 'confirmando':
     return PW.tarde&&PW.espera?cuGuia('','Tu pago está pendiente','Si elegiste Abitab o Redpagos, pagá con el código que te dio Mercado Pago. Cuando se acredite, tu plan se activa solo.')
       :PW.tarde?cuGuia('','Todavía no vemos tu pago','A veces Mercado Pago tarda unos minutos en avisarnos. Si ya pusiste tu tarjeta, no hace falta ponerla de nuevo.')
-      :cuGuia('','Estamos confirmando tu pago','Mercado Pago nos avisa en unos segundos.')+'<div class="pw-spin" role="status" aria-label="Confirmando tu pago"></div>';
+      :cuGuia('','Estamos confirmando tu pago','Mercado Pago nos avisa en unos segundos.')+'<div class="pw-esp"><div class="pw-esp-b" aria-hidden="true"><i id="pw-esp-b"></i></div><p id="pw-esp-t"></p></div>';
   case 'sinred':return cuGuia('','No pudimos revisar tu plan','Revisá tu conexión y probá de nuevo. Lo que anotaste sigue guardado.');
   }
   return '';
@@ -238,14 +259,14 @@ function pwDetalle(){
   return lista([(con||desde)&&'No te cobramos nada hoy',(con||desde)&&'Tu primer cobro es el '+esc(pwFecha(desde||Plan.fechasPrueba(Date.now(),pr.diasPrueba).cobro)),'Cancelás cuando quieras, desde Más'])+
     '<p class="pw-nota">Pagás con Mercado Pago: tarjeta de crédito o saldo de tu cuenta. El plan se renueva solo hasta que canceles.</p>'+legal+
     `${PW.emailPago===undefined?(Cuenta.modo()==='real'?'<button type="button" class="cu-link pw-otro" onclick="pwOtroEmail()">¿Usás otro email en Mercado Pago?</button>':''):`<label class="ob-lbl" for="pw-email">Email de tu Mercado Pago</label>
-    <input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('')" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}">`}`;
+    <div class="ob-campo"><input id="pw-email" class="ob-input ob-input-md" type="email" inputmode="email" autocomplete="email" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="nombre@gmail.com" value="${esc(PW.emailPago)}" aria-describedby="pw-err" oninput="PW.emailPago=this.value.trim().slice(0,120);pwErr('');campoOk('pw-email',false)" onblur="pwEmailSale()" onkeydown="if(event.key==='Enter'){event.preventDefault();pwEmpezar()}"><span class="ob-ok" aria-hidden="true">✓</span></div>`}`;
 }
 function pwCta(){
   const p=PW.p,pr=Plan.precios(),pasos=pwPasos(),k=pasos.indexOf(p);
   const cta=document.getElementById('ob-cta'),alt=document.getElementById('ob-alt'),hint=document.getElementById('ob-hint');
   cta.hidden=false;cta.disabled=false;cta.classList.remove('off');cta.removeAttribute('aria-disabled');
   alt.hidden=true;alt.disabled=false;alt.onclick=null;hint.textContent='';
-  if(p==='cargando'){cta.hidden=true;return;}
+  if(p==='cargando'||p==='pasos'){cta.hidden=true;return;}
   if(p==='plan'||p==='tiempo'){
     cta.textContent='Seguir';cta.onclick=()=>{if(pwListo())pwIr(pasos[k+1]);};
     if(p==='tiempo')hint.textContent='Cancelás cuando quieras, desde Más.';
@@ -280,6 +301,13 @@ function pwOtroEmail(){
   PW.emailPago='';PW.err='';pwRender();
   const i=document.getElementById('pw-email');i.scrollIntoView({block:'center'});i.focus({preventScroll:true});
 }
+// Al salir del campo: avisa si está mal escrito o parece un error de tipeo. No pisa un aviso del servidor.
+function pwEmailSale(){setTimeout(()=>{
+  const i=document.getElementById('pw-email');if(!PW||!i||PW.enviando||PW.err||!PW.emailPago||document.activeElement===i)return;
+  campoEmailSale('pw-email',PW.emailPago,'pwEmailSug','pw-err');campoOk('pw-email',emailOk(PW.emailPago)&&!emailSugerido(PW.emailPago));
+  const e=document.getElementById('pw-err');if(e.textContent)e.scrollIntoView({block:'center'});  // es lo último de la pantalla: sin esto queda tapado por el botón
+},150);}
+function pwEmailSug(v){if(!PW)return;PW.emailPago=v;document.getElementById('pw-email').value=v;pwErr('');campoOk('pw-email',true);}
 function pwErr(m){PW.err=m||'';const e=document.getElementById('pw-err');if(e)e.textContent=PW.err;}
 
 // Empezar el plan. Con proyecto: el servidor arma la suscripción o el pago del año, y se va a pagar a Mercado Pago.
@@ -287,7 +315,7 @@ async function pwEmpezar(){
   if(!PW||PW.enviando)return;
   const pr=Plan.precios(),anual=PW.plan==='anual',con=!anual&&pwConPrueba(),mostrado={monto:pr[PW.plan],dias:con?pr.diasPrueba:0,desde:anual?null:pwDesde()};
   if(PW.emailPago===''&&!PW.pideEmail)PW.emailPago=undefined;  // abrió el campo y no lo usó: va el de su cuenta
-  if(!anual&&PW.emailPago!==undefined&&!emailOk(PW.emailPago)){pwErr(PW.emailPago?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí el email de tu Mercado Pago.');document.getElementById('pw-email').focus();return;}
+  if(!anual&&PW.emailPago!==undefined&&!emailOk(PW.emailPago)){pwErr(PW.emailPago?EMAIL_MAL:'Escribí el email de tu Mercado Pago.');document.getElementById('pw-email').focus();return;}
   PW.enviando=true;pwErr('');pwCta();
   Embudo.paso('intento');  // antes de pedir el link: si falla, se ve cuántos quisieron pagar y no pudieron
   const r=await Plan.empezar(PW.plan,mostrado,anual?undefined:PW.emailPago);
@@ -317,24 +345,39 @@ async function pwEmpezar(){
   pwCta();pwErr(r.msg||'No pudimos abrir el pago. Probá de nuevo en un rato.');
 }
 // Volvió de Mercado Pago: se espera a que la base diga que el plan está activo (lo escribe el aviso de Mercado Pago).
+// Mientras tanto se ve cuánto falta como mucho: la barra avanza con cada revisión de verdad.
+function pwEsperaPintar(n){
+  const b=document.getElementById('pw-esp-b'),t=document.getElementById('pw-esp-t'),s=(PW_INTENTOS-n)*PW_CADA/1000;if(!b)return;
+  b.style.transform='scaleX('+Math.min(1,(n+1)/PW_INTENTOS)+')';
+  t.textContent=s>PW_CADA/1000?'Quedan unos '+s+' segundos, como mucho.':'Ya casi…';
+}
 async function pwEsperarPago(){
   const yo=PW;
+  void document.getElementById('pw-esp-b').offsetWidth;
   for(let n=0;n<PW_INTENTOS;n++){
-    await new Promise(r=>setTimeout(r,PW_CADA));
+    pwEsperaPintar(n);
+    await pwEspera(PW_CADA);
     if(PW!==yo||PW.p!=='confirmando'||PW.tarde)return;
     // El aviso no llegó: se le pregunta a Mercado Pago. Si ya se sabe que falta pagar en Abitab, se pregunta enseguida.
     const rev=n===(yo.otra||(Plan.pagoPendiente()||{}).espera?0:2)||n===8?await Plan.revisar():{};
     const e=await Plan.estado();
     if(PW!==yo||PW.p!=='confirmando')return;
     if(e.sesion){pwSinSesion();return;}
-    if(Plan.activo(e.fila)){puertaPlan(PW.luego,PW.o);return;}
+    if(Plan.activo(e.fila)){
+      // Llegó: se ve un instante que salió bien antes de seguir.
+      const b=document.getElementById('pw-esp-b'),t=document.getElementById('pw-esp-t');
+      if(b){b.classList.add('ok');b.style.transform='scaleX(1)';t.className='ok';t.textContent='✓ Confirmado';
+        document.querySelector('#ob-stage .ob-globo').innerHTML='<h2 class="ob-h2">¡Listo! Tu plan está activo.</h2>';
+        document.getElementById('ob-cta').hidden=document.getElementById('ob-alt').hidden=true;await pwEspera(800);if(PW!==yo)return;}
+      puertaPlan(PW.luego,PW.o);return;
+    }
     if(rev.pago==='esperar'){Plan.marcarEspera();PW.espera=PW.tarde=true;pwRender();return;}
   }
   if(PW===yo&&PW.p==='confirmando'){PW.tarde=true;pwRender();}
 }
 // Safari puede volver de Mercado Pago (con "atrás") a la página tal como quedó, con el botón en "Abriendo…".
 // Se vuelve a pasar por la puerta: con la marca de pago muestra "confirmando".
-window.addEventListener('pageshow',ev=>{if(ev.persisted&&PW&&PW.p!=='cargando'){PW.enviando=false;puertaPlan(PW.luego,PW.o);}});
+window.addEventListener('pageshow',ev=>{if(ev.persisted&&PW&&PW.p!=='cargando'&&PW.p!=='pasos'){PW.enviando=false;puertaPlan(PW.luego,PW.o);}});
 // Abierta desde el ícono, Mercado Pago se abre encima de la app y esta página no se recarga: al volver, se revisa.
 function pwVolvioAlIcono(){if(document.visibilityState==='visible'&&Instalar.instalada()&&PW&&PW.p==='planes'&&PW.enviando&&Plan.pagoPendiente()){PW.enviando=false;puertaPlan(PW.luego,PW.o);}}
 document.addEventListener('visibilitychange',pwVolvioAlIcono);

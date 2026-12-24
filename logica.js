@@ -40,6 +40,18 @@ function catsVista(cats,max,uso,sel){
   const ok=new Set(cats.map((c,i)=>({k:c.k,i,p:pts(c)})).sort((a,b)=>a.p===b.p?a.i-b.i:b.p-a.p).slice(0,max-1).map(x=>x.k));
   return cats.filter(c=>ok.has(c.k));
 }
+// Las descripciones que ya usó, para tocarlas en vez de escribirlas de nuevo. Cada una una sola vez, con la categoría y la forma de pago
+// de la última vez. Primero las que más se repiten; si empatan, la más nueva. Afuera: las que son solo el nombre de la categoría, las cuotas,
+// los gastos fijos (se pagan desde Mes actual) y las de una categoría que ya no está.
+function descRecientes(movs,tipo,cats,fijos,max){
+  const n=s=>normTxt(s).trim(),hay=new Set((cats||[]).map(c=>c.k)),fijo=new Set((fijos||[]).map(f=>n(f.nombre))),x={};
+  (movs||[]).map((m,i)=>({m,i})).sort((a,b)=>String(b.m.fecha||'').localeCompare(String(a.m.fecha||''))||b.i-a.i).forEach(({m},o)=>{
+    const t=String(m.motivo==null?'':m.motivo).trim(),k=n(t);
+    if(m.tipo!==tipo||!k||k===n(m.categoria)||m.cuotas||!hay.has(m.categoria)||fijo.has(k))return;
+    if(x[k])x[k].v++;else x[k]={v:1,o,t,cat:m.categoria,met:m.metodo||''};
+  });
+  return Object.values(x).sort((a,b)=>b.v-a.v||a.o-b.o).slice(0,max).map(({t,cat,met})=>({t,cat,met}));
+}
 // Lo que queda libre repartido en los días que faltan, contando hoy. Redondea para abajo: nunca dice de más.
 function librePorDia(libre,day,dim){
   if(!(libre>0))return 0;
