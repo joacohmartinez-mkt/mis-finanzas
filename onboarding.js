@@ -85,7 +85,7 @@ function abrirOnboarding(opt){
     extraM:base.metodos.filter(m=>!SUG_METODOS.some(s=>s.k===m.k)),
     fijos:new Map(),  // nombre → monto (texto, opcional)
     inv:!!(base.modulos&&base.modulos.inv),hideBal:!!base.hideBal,
-    goal:base.goal&&base.goal.amt?String(base.goal.amt):'',goalCur:(base.goal&&base.goal.cur==='USD')?'USD':'',goalOtro:false,
+    goal:String(Math.round(base.goal&&base.goal.amt)||''),goalCur:(base.goal&&base.goal.cur==='USD')?'USD':'',goalOtro:false,
     gasto:{monto:'',cat:''},gastoOk:false,
     email:ct?ct.email||'':sc?sc.user.email:(opt.email||''),tel:ct&&ct.tel?ct.tel:'',promos:!!(ct&&ct.promos),contactoOk:null,
     clave:'',verClave:false,enviando:false,  // la contraseña sólo vive en memoria
@@ -171,7 +171,7 @@ function obMetas(){return obGoalCur()==='USD'?[25,50,100,200]:metasSug()}
 // Todavía no existe CUR: se arma al terminar.
 function obPlata(n,cur){
   const usd=(cur||PAIS.cur)==='USD',sym=usd?'US$':PAIS.sym,loc=usd?'en-US':PAIS.loc;
-  return(n<0?'−':'')+sym+'\u202f'+Math.abs(Math.round(n)).toLocaleString(loc);
+  const r=Math.round(n);return(r<0?'−':'')+sym+'\u202f'+Math.abs(r).toLocaleString(loc);
 }
 
 // ── Acciones ──

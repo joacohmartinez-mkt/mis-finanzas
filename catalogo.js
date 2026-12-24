@@ -126,15 +126,19 @@ function montoDe(v){
 }
 // Un monto mientras se escribe: los puntos de miles se ponen solos ("45000" se ve 45.000) y montoDe() lo sigue entendiendo igual.
 // El punto recién escrito es la coma: hay teclados que no la tienen. Con tres números atrás eran los miles (1,500 es 1.500 y 1.250.000 también sale bien).
-// antes = lo que había en el campo: si cambió más de una tecla, lo pegó entero y se respeta lo que quiso decir (12.50 es 12,50).
+// antes = lo que había en el campo. Comparándolos sale lo que entró: si es más de una tecla y trae punto o coma, lo pegó y se respeta lo que
+// quiso decir (12.50 es 12,50). Si seleccionó una parte y la cambió o la borró, los puntos que quedan son de miles: no son una coma.
 const miles=s=>s.replace(/\B(?=(\d{3})+$)/g,'.');
 function montoVivo(v,antes){
   const limpio=x=>String(x==null?'':x).replace(/[^\d.,]/g,''),s=limpio(v),a=limpio(antes);
-  if(Math.abs(s.length-a.length)>1){
+  let i0=0,f0=0;while(i0<s.length&&i0<a.length&&s[i0]===a[i0])i0++;
+  while(f0<s.length-i0&&f0<a.length-i0&&s[s.length-1-f0]===a[a.length-1-f0])f0++;
+  const entro=s.slice(i0,s.length-f0);
+  if(entro.length>1&&/[.,]/.test(entro)){
     const n=Math.min(montoDe(s),9999999999);if(!n)return'';
     const[i,d]=String(n).split('.');return miles(i)+(d?','+d.slice(0,2):'');
   }
-  const t=s.replace(/\.$/,','),c=t.indexOf(','),d=c<0?null:t.slice(c+1).replace(/\D/g,'');
+  const t=entro==='.'?s.replace(/\.$/,','):s,c=t.indexOf(','),d=c<0?null:t.slice(c+1).replace(/\D/g,'');
   let i=(c<0?t:t.slice(0,c)).replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,10);
   if(d===null)return miles(i);
   if(!i)i='0';

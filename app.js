@@ -111,7 +111,7 @@ function hoyNoGaste(){
   guardarPerfil();renderContent();toast('¡Bien ahí! Un día sin gastar ✓');
 }
 // ── FORMAT ────────────────────────────────────────────────────────
-function fU(n){const a=Math.abs(n),s=n<0?'-':'';return s+CUR.sym+'\u202f'+Math.round(a).toLocaleString(CUR.loc)}
+function fU(n){const a=Math.round(Math.abs(n)),s=n<0&&a?'-':'';return s+CUR.sym+'\u202f'+a.toLocaleString(CUR.loc)}
 function fUSD(n){return 'US$\u202f'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
 function p2(n){return String(n).padStart(2,'0')}
 function todayS(){const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())}
@@ -517,14 +517,16 @@ function cuotaHint(){
   const n=cuotasVisibles()?(S.cuotas||1):1,amt=parseFloat(S.npStr)||0;
   if(n<2){h.textContent='';return;}
   const f=mFrom(getF()),fin=new Date(f.y,f.m-1+n-1,1),mes=(m,y)=>MESES[m].toLowerCase()+(y!==f.y?' '+y:'');
-  h.textContent=(amt>0?'Anotás el total: '+n+' cuotas de '+fU(Math.floor(amt/n*100)/100):'Anotá el total de la compra: van '+n+' cuotas')+
+  h.textContent=(amt>0?'Anotás el total: '+n+' cuotas de '+fU(cuotaDe(amt,n)):'Anotá el total de la compra: van '+n+' cuotas')+
     ', de '+mes(f.m-1,f.y)+' a '+mes(fin.getMonth(),fin.getFullYear())+'.';
 }
 // Misma fecha k meses después (el 31 pasa al último día de los meses más cortos).
 function sumarMeses(ds,k){const[y,m,d]=ds.split('-').map(Number);const ult=new Date(y,m+k,0).getDate();const t=new Date(y,m-1+k,Math.min(d,ult));return t.getFullYear()+'-'+p2(t.getMonth()+1)+'-'+p2(t.getDate())}
+// Cada cuota en centavos justos: 5.142,90 y no 5.142,89 (los decimales de la compu a veces dan un pelo menos). La última lleva lo que sobra.
+function cuotaDe(monto,n){return Math.floor(Math.round(monto*100)/n)/100}
 function guardarCuotas(base,n){
   const grupo='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
-  const c=Math.floor(base.monto/n*100)/100,ult=Math.round((base.monto-c*(n-1))*100)/100;
+  const c=cuotaDe(base.monto,n),ult=Math.round((base.monto-c*(n-1))*100)/100;
   for(let i=0;i<n;i++){
     const m=Object.assign({},base,{id:grupo+'-'+(i+1),fecha:sumarMeses(base.fecha,i),monto:i===n-1?ult:c,motivo:base.motivo+' · cuota '+(i+1)+'/'+n,cuotas:{grupo,n:i+1,de:n,total:base.monto}});
     const{m:mo,y}=mFrom(m.fecha);
@@ -665,7 +667,7 @@ function renderTab1(){
       <div id="detail-${catId}" style="display:none;margin:2px 0 9px 24px;background:var(--bg);border-radius:8px;padding:4px 12px">
         ${catMovs.map(m=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--brd)">
           <span style="font-size:12px;color:var(--t2);flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:8px">${esc(m.motivo||m.categoria)}</span>
-          <span class="${S.hideBal?'amt-hidden':''}" style="font-size:12px;font-weight:600;color:var(--grn);flex-shrink:0"${REV}>${fU(m.monto)}</span>
+          <span class="${S.hideBal?'amt-hidden':''}" style="font-size:12px;font-weight:600;color:var(--grnT);flex-shrink:0"${REV}>${fU(m.monto)}</span>
         </div>`).join('')}
       </div>`;
     });
@@ -733,8 +735,10 @@ async function prefetchPeriod(){
     for(let i=1;i<=11;i++){let mo=S.month-i,y=S.year;while(mo<1){mo+=12;y--;}needed.add(y+'-'+mo);}
   } else if(S.period==='anual'){
     for(let mo=1;mo<=12;mo++){if(mo!==S.month)needed.add(S.year+'-'+mo);}
+    DB.meses().forEach(x=>{if(x.y<S.year&&x.y>S.year-4)needed.add(x.y+'-'+x.m)});  // las barras de los años anteriores
   } else if(S.period==='semana'){
     needed.add(py+'-'+pm);
+    if(!esMesActual())needed.add(S.month===12?(S.year+1)+'-1':S.year+'-'+(S.month+1));  // la última semana puede cruzar al mes siguiente
   }
   const toFetch=[];
   needed.forEach(k=>{const[y,m]=k.split('-').map(Number);if(!lc(m,y))toFetch.push({m,y});});
@@ -766,10 +770,11 @@ function retryPrefetch(){S._prefetchedKey=null;S._prefetchErr=false;renderTab1()
 
 function buildMiniStats(){
   if(S.period!=='mes')return'';
-  const{egr,bal}=sumIE(getMovsPeriod());
-  // Promedio diario de egresos
   const today=new Date();
   const isCur=today.getFullYear()===S.year&&today.getMonth()+1===S.month;
+  // En el mes en curso, hasta hoy: una cuota que cae el 20 todavía no salió, y el promedio y la comparación son por los días que pasaron.
+  const{egr,bal}=sumIE(getMovsPeriod().filter(m=>!isCur||m.fecha<=todayS()));
+  // Promedio diario de egresos
   const daysInMonth=new Date(S.year,S.month,0).getDate();
   const days=isCur?today.getDate():daysInMonth;
   const promDay=days>0?Math.round(egr/days):0;
@@ -827,9 +832,8 @@ function buildHeatmap(){
     const intensity=amt>0?Math.min(1,amt/maxAmt):0;
     const alpha=amt>0?(0.18+intensity*0.55):0;
     const bg=amt>0?`background:rgba(220,38,38,${alpha.toFixed(2)})`:'';
-    const txtCol=intensity>0.55?'color:#fff':'';
     const todayCls=day===todayDay?' hm-today':'';
-    cells+=`<div class="hm-cell${amt>0?' hm-spent':''}${todayCls}" style="${bg};${txtCol}">${day}</div>`;
+    cells+=`<div class="hm-cell${amt>0?' hm-spent':''}${todayCls}" style="${bg}">${day}</div>`;
   }
   return`<div class="chart-card" style="margin-top:12px">
     <div class="chart-title">Mapa diario de gastos</div>
@@ -1022,7 +1026,7 @@ function simUpd(){
 function buildFaltaPagar(mg){
   const HID=S.hideBal?' amt-hidden':'';
   let h=`<div class="chart-card">`;
-  if(!mg.items.length)return h+`<div class="fp-hdr"><span>Falta pagar</span></div><div class="fp-note">Cargá alquiler, servicios y suscripciones una sola vez y acá vas a ver cuáles te faltan pagar.</div><button type="button" class="fs-link" onclick="abrirMas('recs')">Cargar mis gastos fijos ›</button></div>`;
+  if(!mg.items.length)return h+`<div class="fp-hdr"><span>Falta pagar</span></div><div class="fp-note">Cargá alquiler, servicios y suscripciones una sola vez y acá vas a ver cuáles te falta pagar.</div><button type="button" class="fs-link" onclick="abrirMas('recs')">Cargar mis gastos fijos ›</button></div>`;
   const pen=mg.items.filter(x=>x.pend).sort((a,b)=>(a.f.dia||32)-(b.f.dia||32));
   const pag=mg.items.filter(x=>!x.pend);
   h+=`<div class="fp-hdr"><span>Falta pagar</span><span class="${HID.trim()}">${fU(mg.falta)}</span></div>`;
@@ -1063,7 +1067,7 @@ function renderTab3(){
   const cats=Object.keys(buds);
   if(!cats.length){
     const fut=S.budsheet.filter(b=>b.desde>first&&b.monto>0).map(b=>b.desde).sort()[0];
-    const futLbl=fut?MESES[parseInt(fut.slice(5,7),10)-1]+' '+fut.slice(0,4):'';
+    const futLbl=fut?MESES[parseInt(fut.slice(5,7),10)-1].toLowerCase()+' de '+fut.slice(0,4):'';
     h+=`<div class="chart-card" style="margin-top:12px"><div class="chart-title">Tus topes${ay('tope')}</div><div class="fp-note">${fut?'Tus topes arrancan en '+esc(futLbl)+'.':'Elegí cuánto querés gastar como máximo en el súper, en salir o en lo que se te vaya la mano. Te mostramos si venís bien antes de que termine el mes.'}</div><button type="button" class="fs-link" onclick="abrirMas('bud')">${fut?'Ver mis topes':'Poner mi primer tope'} ›</button></div>`;
     document.getElementById('tc').innerHTML=h;
     return;
@@ -1155,7 +1159,7 @@ function buildFijosList(){
         </div>
         <div class="rec-card-right">
           <div class="rec-card-amt">${f.monto?fU(f.monto):'<span class="sin-monto">Poné el monto</span>'}</div>
-          <div class="rec-card-day" style="color:${pago?'var(--grn)':'var(--t3)'}">${pago?'✓ Pago este mes':est[f.id]&&est[f.id].parcial?'Pagado en parte':'Pendiente'}</div>
+          <div class="rec-card-day" style="color:${pago?'var(--grnT)':'var(--t3)'}">${pago?'✓ Pago este mes':est[f.id]&&est[f.id].parcial?'Pagado en parte':'Pendiente'}</div>
         </div>
       </div>
     </div>`;
@@ -1193,7 +1197,7 @@ function saveRec(){
 }
 function askDelRec(){S.pendDelRec=S.rfEditId;S.pendDel=null;S.pendFn=null;abrirConf('¿Eliminar este gasto fijo?','Los pagos que ya cargaste no se borran.');}
 function rfRenderAmt(){const s=S.rfNpStr||'';if(!s){document.getElementById('rf-amt-num').textContent='0';return}const pts=s.split('.');document.getElementById('rf-amt-num').textContent=parseInt(pts[0]||'0').toLocaleString(CUR.loc)+(pts.length>1?','+(pts[1]||''):'');}
-function rfNpP(v){if(v==='.'&&S.rfNpStr.includes('.'))return;if(S.rfNpStr==='0'&&v!=='.')S.rfNpStr=v;else S.rfNpStr+=v;if(S.rfNpStr.length>10)S.rfNpStr=S.rfNpStr.slice(0,10);rfRenderAmt();}
+function rfNpP(v){S.rfNpStr=npMas(S.rfNpStr,v);rfRenderAmt();}
 function rfNpDel(){S.rfNpStr=S.rfNpStr.slice(0,-1);rfRenderAmt()}
 function rfRenderCatGrid(){
   const sc='se';
@@ -1581,7 +1585,7 @@ function setTab(t){
 // ── FORM MOV ──────────────────────────────────────────────────────
 function openAddTipo(tipo){openAdd();setTipo(tipo);}
 function openAdd(){
-  S.editId=null;S.editOM=null;S.editOY=null;S.npStr='';S.cuotas=1;S.cuotaOtra=false;renderAmtNum();
+  cambioDia();S.editId=null;S.editOM=null;S.editOY=null;S.npStr='';S.cuotas=1;S.cuotaOtra=false;renderAmtNum();
   setTipo('EGRESO');S.fmod='h';renderFechaChips();setMet(metUlt());
   document.getElementById('f-motivo').value='';document.getElementById('f-nota').value='';
   document.getElementById('del-btn').style.display='none';
@@ -1660,7 +1664,7 @@ function setFecha(m){
 }
 function setFechaCustom(v){if(!v)return;S.fcust=v;S.fmod='o';renderFechaChips();cuotaHint()}
 function renderFechaChips(){
-  ['h','a','o'].forEach(d=>{const el=document.getElementById('dc-'+d);if(el)el.className='chip'+(S.fmod===d?' s':'');});
+  ['h','a','o'].forEach(d=>{const el=document.getElementById('dc-'+d);if(el){el.className='chip'+(S.fmod===d?' s':'');el.setAttribute('aria-pressed',S.fmod===d);}});
   const oTxt=document.getElementById('dc-o-text');
   const inp=document.getElementById('dhidden');
   if(S.fmod==='o'){
@@ -1673,11 +1677,13 @@ function renderFechaChips(){
   }
   movMasTxt();
 }
-function npP(v){if(v==='.'&&S.npStr.includes('.'))return;if(S.npStr==='0'&&v!=='.')S.npStr=v;else S.npStr+=v;if(S.npStr.length>10)S.npStr=S.npStr.slice(0,10);renderAmtNum();}
+// Una tecla más: una sola coma, hasta dos centavos y diez caracteres.
+function npMas(s,v){return(v==='.'&&s.includes('.'))||/\.\d\d$/.test(s)?s:(s==='0'&&v!=='.'?v:s+v).slice(0,10)}
+function npP(v){S.npStr=npMas(S.npStr,v);renderAmtNum();}
 function npDel(){S.npStr=S.npStr.slice(0,-1);renderAmtNum()}
 function renderAmtNum(){cuotaHint();const s=S.npStr||'';if(!s){document.getElementById('amt-num').textContent='0';return}const pts=s.split('.');document.getElementById('amt-num').textContent=parseInt(pts[0]||'0').toLocaleString(CUR.loc)+(pts.length>1?','+(pts[1]||''):'');}
 
-function saveForm(){
+async function saveForm(){
   const amt=parseFloat(S.npStr)||0;
   if(!amt||amt<=0){toast('Ingresá un monto');return}
   if(!S.cat){toast('Elegí en qué gastaste');document.getElementById('mov-body').scrollTop=0;document.getElementById('catgrid').classList.add('falta');return}
@@ -1686,6 +1692,7 @@ function saveForm(){
   const nCuotas=cuotasVisibles()?(S.cuotas||1):1;
   if(!S.editId&&S.tipo==='EGRESO')try{localStorage.setItem('fin_met',S.met)}catch(e){}
   closeOv(null,'ov-form');
+  const dia=!S.editId&&cambioDia();if(dia)await dia;  // la ficha quedó abierta de un día para el otro
   if(!S.editId&&nCuotas>1){guardarCuotas(m,nCuotas);return;}
   if(S.editId){
     const{m:nm,y:ny}=mFrom(fecha);
@@ -1694,7 +1701,7 @@ function saveForm(){
   } else {
     const{m:nm,y:ny}=mFrom(fecha);
     if(nm===S.month&&ny===S.year){apiAdd(m);toast(guardadoTxt());}
-    else{const oc=lc(nm,ny);if(oc){oc.push(m);sc(oc,nm,ny);}af({action:'add',...m,month:nm,year:ny});renderContent();toast('Guardado en '+MESES[nm-1]+' ✓');}
+    else{const oc=lc(nm,ny);if(oc){oc.push(m);sc(oc,nm,ny);}af({action:'add',...m,month:nm,year:ny});renderContent();toast('Guardado en '+MESES[nm-1].toLowerCase()+' ✓');}
   }
 }
 
@@ -1763,7 +1770,7 @@ function entrarApp(){
   S.hideBal=!!P.hideBal;
   aplicarPerfil();
   S.met=metDef();S.rfMet=metDef();
-  renderML();setTab(S.tab||0);
+  diaNuevo();renderML();setTab(S.tab||0);
   loadMovs();fetchRate();apiBudgets();apiFijos();apiInvs();apiCots();
   nubeIniciar();DB.sincronizar();contactoEnCuenta();
   if(gastoLink())return;
@@ -1773,6 +1780,27 @@ function entrarApp(){
   // Cerró la app antes de responder el paso de la pantalla de inicio: se lo muestra una vez más.
   else if(instPendiente())instOfrecer();
 }
+
+// ── OTRO DÍA ──────────────────────────────────────────────────────
+// La app del ícono queda abierta días. Al volver en otro día se dibuja de nuevo (Hoy, Ayer, lo que falta pagar) y, si cambió el mes y estabas
+// en el que era el actual, se pasa al nuevo. Si estabas mirando otro mes, te quedás ahí.
+let DIA_VISTO=todayS();
+function diaNuevo(){
+  const h=todayS(),[y,m]=DIA_VISTO.split('-').map(Number),[hy,hm]=h.split('-').map(Number);
+  if(h===DIA_VISTO)return'';
+  DIA_VISTO=h;S._pmf=false;S._prefetchedKey=null;
+  if((hy===y&&hm===m)||S.month!==m||S.year!==y)return'dia';
+  S.month=hm;S.year=hy;S.movs=lc(hm,hy)||[];return'mes';
+}
+function cambioDia(){
+  if(!P||document.getElementById('app').hidden||(S.editId&&document.querySelector('#ov-form.open')))return;  // está en otra pantalla o editando uno: espera
+  const c=diaNuevo();if(!c)return;
+  renderML();
+  if(c==='mes')return loadMovs();
+  if(S.tab!==2)renderContent();
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')cambioDia()});
+['focus','pageshow'].forEach(e=>window.addEventListener(e,()=>cambioDia()));
 
 // ── CUENTA EN LA NUBE ─────────────────────────────────────────────
 // Con proyecto de Supabase, lo que anotás se sube solo a tu cuenta (datos.js) y lo que cambiaste
@@ -1802,13 +1830,14 @@ function nubeCambios(c){
     location.reload();return;
   }
   if(c.perfil&&c.perfil.onboarded&&P){const id=P.cuentaId;P=c.perfil;if(id&&!P.cuentaId)P.cuentaId=id;try{localStorage.setItem('fin_perfil',JSON.stringify(P))}catch(e){}aplicarPerfil();}
-  // Los otros meses se vuelven a leer cuando los abras; el que estás viendo, ya.
-  let actual=false;
-  c.meses.forEach(x=>{if(x.m===S.month&&x.y===S.year)actual=true;else{try{localStorage.removeItem(ck(x.m,x.y))}catch(e){}}});
+  // El mes que estás viendo se lee ya, y los otros que tenías a mano también: la racha y lo que falta pagar salen de ahí. El resto, cuando los abras.
+  const actual=c.meses.some(x=>x.m===S.month&&x.y===S.year);
+  const otros=c.meses.filter(x=>!(x.m===S.month&&x.y===S.year)&&lc(x.m,x.y)).map(x=>af({action:'get',month:x.m,year:x.y}).catch(()=>null)
+    .then(r=>{if(r&&r.status==='ok')sc(r.data||[],x.m,x.y);else try{localStorage.removeItem(ck(x.m,x.y))}catch(e){}}));
   if(c.budgets)apiBudgets();if(c.fijos)apiFijos();if(c.invs)apiInvs();
   const pintar=()=>{if(S.tab!==1)renderContent();};
-  if(actual)af({action:'get',month:S.month,year:S.year}).then(r=>{if(r&&r.status==='ok'){S.movs=r.data||[];sc(S.movs);}pintar();});
-  else pintar();
+  const m=S.month,y=S.year;
+  Promise.all(otros).then(()=>actual?af({action:'get',month:m,year:y}):null).then(r=>{if(r&&r.status==='ok'){sc(r.data||[],m,y);if(m===S.month&&y===S.year)S.movs=r.data||[];}pintar();});
 }
 // Más → Tu cuenta: dónde están tus datos.
 function syncTexto(){

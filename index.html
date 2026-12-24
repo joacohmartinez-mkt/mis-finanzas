@@ -35,15 +35,15 @@
 <meta property="og:image:alt" content="Chanchi, el chanchito alcancía, con un gasto del súper y lo que te queda libre">
 <meta name="twitter:card" content="summary_large_image">
 <!-- Ícono de Chanchi: pantalla de inicio (iPhone y Android) y pestaña del navegador -->
-<link rel="manifest" href="manifest.webmanifest?v=20261224c">
-<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261224c">
-<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261224c">
+<link rel="manifest" href="manifest.webmanifest?v=20261224d">
+<link rel="apple-touch-icon" href="iconos/apple-touch-icon.png?v=20261224d">
+<link rel="icon" type="image/png" sizes="48x48" href="iconos/favicon-48.png?v=20261224d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <!-- ?v= obliga al navegador a bajar la versión nueva: cambiarlo en cada cambio de CSS o JS -->
-<link rel="stylesheet" href="estilos.css?v=20261224c">
-<link rel="stylesheet" href="legal.css?v=20261224c">
+<link rel="stylesheet" href="estilos.css?v=20261224d">
+<link rel="stylesheet" href="legal.css?v=20261224d">
 </head>
 <body>
 
@@ -109,9 +109,9 @@
       <div class="fg">
         <span class="fg-lbl">Fecha</span>
         <div class="chips">
-          <div class="chip s" id="dc-h" onclick="setFecha('h')">Hoy</div>
-          <div class="chip" id="dc-a" onclick="setFecha('a')">Ayer</div>
-          <div class="chip" id="dc-o" onclick="setFecha('o')"><span id="dc-o-text">📅 Elegir</span></div>
+          <button type="button" class="chip s" id="dc-h" aria-pressed="true" onclick="setFecha('h')">Hoy</button>
+          <button type="button" class="chip" id="dc-a" aria-pressed="false" onclick="setFecha('a')">Ayer</button>
+          <button type="button" class="chip" id="dc-o" aria-pressed="false" onclick="setFecha('o')"><span id="dc-o-text">📅 Elegir</span></button>
         </div>
         <input type="date" id="dhidden" onchange="setFechaCustom(this.value)" style="display:none;margin-top:8px;width:100%;border:1px solid var(--brd);border-radius:10px;padding:10px 13px;font-family:'Inter',sans-serif;font-size:16px;color:var(--t1);background:var(--bg);outline:none;transition:border-color .15s">
       </div>
@@ -201,20 +201,20 @@
   </div>
 </div>
 
-<script src="config.js?v=20261224c"></script>
-<script src="catalogo.js?v=20261224c"></script>
-<script src="logica.js?v=20261224c"></script>
-<script src="datos.js?v=20261224c"></script>
-<script src="cotiza.js?v=20261224c"></script>
-<script src="app.js?v=20261224c"></script>
-<script src="cuenta.js?v=20261224c"></script>
-<script src="plan.js?v=20261224c"></script>
-<script src="embudo.js?v=20261224c"></script>
-<script src="onboarding.js?v=20261224c"></script>
-<script src="acceso.js?v=20261224c"></script>
-<script src="paywall.js?v=20261224c"></script>
-<script src="instalar.js?v=20261224c"></script>
-<script src="legal.js?v=20261224c"></script>
+<script src="config.js?v=20261224d"></script>
+<script src="catalogo.js?v=20261224d"></script>
+<script src="logica.js?v=20261224d"></script>
+<script src="datos.js?v=20261224d"></script>
+<script src="cotiza.js?v=20261224d"></script>
+<script src="app.js?v=20261224d"></script>
+<script src="cuenta.js?v=20261224d"></script>
+<script src="plan.js?v=20261224d"></script>
+<script src="embudo.js?v=20261224d"></script>
+<script src="onboarding.js?v=20261224d"></script>
+<script src="acceso.js?v=20261224d"></script>
+<script src="paywall.js?v=20261224d"></script>
+<script src="instalar.js?v=20261224d"></script>
+<script src="legal.js?v=20261224d"></script>
 <script>inicio().then(legalInicio)</script>
 </body>
 </html>
