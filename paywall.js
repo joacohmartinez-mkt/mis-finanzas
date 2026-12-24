@@ -289,6 +289,7 @@ async function pwEmpezar(){
   if(PW.emailPago===''&&!PW.pideEmail)PW.emailPago=undefined;  // abrió el campo y no lo usó: va el de su cuenta
   if(!anual&&PW.emailPago!==undefined&&!emailOk(PW.emailPago)){pwErr(PW.emailPago?'Revisá el email: tiene que ser como nombre@gmail.com':'Escribí el email de tu Mercado Pago.');document.getElementById('pw-email').focus();return;}
   PW.enviando=true;pwErr('');pwCta();
+  Embudo.paso('intento');  // antes de pedir el link: si falla, se ve cuántos quisieron pagar y no pudieron
   const r=await Plan.empezar(PW.plan,mostrado,anual?undefined:PW.emailPago);
   if(!PW)return;
   PW.enviando=false;
