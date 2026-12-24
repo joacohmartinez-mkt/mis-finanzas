@@ -281,6 +281,7 @@ function obContactoListo(){
 async function obCrearCuenta(){
   const email=Cuenta.emailNorm(OB.email);
   OB.enviando=true;obCta();obErrEnvio('');
+  Embudo.paso('registro');  // antes de crearla: si falla, se ve
   let r=await Cuenta.registrar(email,OB.clave,{nombre:OB.nombre.trim(),telefono:telNorm(OB.tel),pais:PAIS.id,promos:OB.promos,promos_texto:OB_TXT_PROMOS,...legalAceptado()});
   let yaTenia=false;
   if(!r.ok&&r.error.tipo==='ya_existe'){

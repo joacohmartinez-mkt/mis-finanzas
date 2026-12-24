@@ -211,6 +211,7 @@ async function cuEntrar(){
   const falta=crear?Cuenta.claveFalta(CU.clave):CU.clave?'':'Escribí tu contraseña.';
   if(falta){campoErr('cu-clave',falta);document.getElementById('cu-clave').focus();return;}
   CU.enviando=true;cuCta();
+  if(crear)Embudo.paso('registro');
   let r=crear?await Cuenta.registrar(CU.email,CU.clave,datosDelPerfil()):await Cuenta.entrar(CU.email,CU.clave);
   const nueva=crear&&r.ok;
   // Quería crearla pero ya existe: si la contraseña es la de esa cuenta, entra igual.
